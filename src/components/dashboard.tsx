@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from "./app-shell";
 import { api } from "@/lib/api-client";
 import { CCDS_FACULTY, CCDS_FACULTY_SOURCE } from "@/data/ccds-faculty";
-import { YEARS, type ChecklistItem, type CustomSection, type Faq, type ModuleInfo, type YearGuide, type YearOfStudy } from "@/data/types";
+import { YEARS, type ChecklistItem, type CustomSection, type Faq, type YearGuide, type YearOfStudy } from "@/data/types";
+import { TAISP_MAJORS, YEAR1_MODULE_DETAILS, YEAR1_SEMESTERS } from "@/data/year1";
 
 export function Dashboard() {
   const user = useCurrentUser();
@@ -86,15 +87,15 @@ function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string 
   const firstYear = guide.year === 1;
   const has = {
     checklist: guide.checklist.length > 0,
+    modules: guide.modules.length > 0,
     tips: guide.tips.length > 0,
     faqs: guide.faqs.length > 0,
     resources: guide.resources.length > 0,
   };
-  const moduleGroups = groupModules(guide.modules, firstYear);
   // Empty built-in sections are hidden; contributed sections come last.
   const sections = [
     has.checklist && { id: "checklist", label: "Checklist" },
-    ...moduleGroups.map((g) => ({ id: g.id, label: g.title })),
+    has.modules && { id: "modules", label: "Modules" },
     has.tips && { id: "tips", label: "Senior tips" },
     has.faqs && { id: "faqs", label: "FAQs" },
     has.resources && { id: "resources", label: "Courses & reading" },
@@ -122,9 +123,7 @@ function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string 
           storageKey={`taisp:checklist:y${guide.year}:${userId}`}
         />
       )}
-      {moduleGroups.map((g) => (
-        <Modules key={g.id} id={g.id} title={g.title} modules={g.modules} />
-      ))}
+      {has.modules && <Modules guide={guide} />}
       {has.tips && <Tips guide={guide} />}
       {has.faqs && <Faqs faqs={guide.faqs} />}
       {has.resources && <Resources guide={guide} />}
@@ -295,71 +294,142 @@ function Checklist({ title, items, storageKey }: { title: string; items: Checkli
   );
 }
 
-type ModuleGroup = { id: string; title: string; modules: ModuleInfo[] };
+const MAJOR_OPTIONS = ["All", ...TAISP_MAJORS] as const;
+const SEMESTER_OPTIONS = ["All", ...YEAR1_SEMESTERS] as const;
 
-/** One card per semester when modules have one; otherwise a single card. */
-function groupModules(modules: ModuleInfo[], firstYear: boolean): ModuleGroup[] {
-  if (modules.length === 0) return [];
-  if (!modules.some((m) => m.semester)) {
-    return [{ id: "modules", title: firstYear ? "Semester 1 modules" : "Modules", modules }];
-  }
-  const groups: ModuleGroup[] = [1, 2].map((sem) => ({
-    id: `modules-sem${sem}`,
-    title: `Modules for Sem ${sem}`,
-    modules: modules.filter((m) => m.semester === sem),
-  }));
-  // Modules added through Contribute have no semester yet.
-  groups.push({ id: "modules", title: "Other modules", modules: modules.filter((m) => !m.semester) });
-  return groups.filter((g) => g.modules.length > 0);
-}
+function Modules({ guide }: { guide: AvailableGuide }) {
+  const [major, setMajor] = useState<(typeof MAJOR_OPTIONS)[number]>("All");
+  const [selectedSemester, setSelectedSemester] = useState<(typeof SEMESTER_OPTIONS)[number]>("All");
+  const firstYear = guide.year === 1;
+  const modules = guide.modules.map((module) => {
+    const semester = firstYear
+      ? YEAR1_SEMESTERS.find((term) => Object.hasOwn(YEAR1_MODULE_DETAILS[term], module.id))
+      : undefined;
+    const details = semester ? YEAR1_MODULE_DETAILS[semester][module.id] : undefined;
+    return { module, semester, details };
+  }).filter(({ semester, details }) =>
+    !firstYear || (
+      (selectedSemester === "All" || semester === selectedSemester) &&
+      (major === "All" || details?.majors.includes(major))
+    )
+  );
+  const groups = firstYear ? [
+    { title: "Semester 1", modules: modules.filter(({ semester }) => semester === "y1s1") },
+    { title: "Semester 2", modules: modules.filter(({ semester }) => semester === "y1s2") },
+    { title: "Other modules", modules: modules.filter(({ semester }) => !semester) },
+  ] : guide.modules.some((m) => m.semester) ? [
+    // Other years group by the module's own semester field (e.g. Year 2).
+    { title: "Modules for Sem 1", modules: modules.filter(({ module }) => module.semester === 1) },
+    { title: "Modules for Sem 2", modules: modules.filter(({ module }) => module.semester === 2) },
+    { title: "Other modules", modules: modules.filter(({ module }) => !module.semester) },
+  ] : [{ title: null, modules }];
 
-function Modules({ id, title, modules }: { id: string; title: string; modules: ModuleInfo[] }) {
   return (
-    <SectionCard id={id} title={title} subtitle="What seniors say about these modules.">
-      {modules.some((m) => m.needsVerification) && (
+    <SectionCard id="modules" title="Modules" subtitle={firstYear ? "AY2026/27 TAISP study plans" : undefined}>
+      {firstYear && (
+        <div className="mb-4 flex flex-wrap gap-x-6 gap-y-3">
+          <ModuleFilter label="Major" options={MAJOR_OPTIONS} selected={major} onSelect={setMajor} />
+          <ModuleFilter label="Semester" options={SEMESTER_OPTIONS} selected={selectedSemester} onSelect={setSelectedSemester} />
+        </div>
+      )}
+      {modules.some(({ module }) => module.needsVerification) && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Check your official timetable: the semester placement of some of these modules hasn&apos;t been confirmed.
+          Check your official timetable for any modules with unconfirmed semester placement.
         </p>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {modules.map((m) => (
-          <article key={m.code} className="rounded-xl p-4 ring-1 ring-slate-200">
-            <p className="font-mono text-sm font-bold text-taisp-gold">{m.code}</p>
-            <h3 className="font-bold">{m.name}</h3>
-            <p className="mt-1 text-sm text-slate-600">{m.summary}</p>
-            {m.tools.length > 0 && (
-              <p className="mt-2 text-sm">
-                <span className="font-semibold">Tools:</span> {m.tools.join(", ")}
-              </p>
-            )}
-            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
-              {m.prep.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-            {m.assessment && m.assessment.length > 0 && (
-              <table className="mt-3 w-full text-sm">
-                <caption className="mb-1 text-left font-semibold">Assessment</caption>
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <th scope="col" className="py-1 font-semibold">Component</th>
-                    <th scope="col" className="py-1 text-right font-semibold">Weight</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {m.assessment.map((a) => (
-                    <tr key={a.component} className="border-b border-slate-100">
-                      <td className="py-1">{a.component}</td>
-                      <td className="py-1 text-right tabular-nums">{a.weight}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </article>
-        ))}
+      {modules.length === 0 && <p className="text-sm text-slate-600">No modules match these filters.</p>}
+      <div className="space-y-6">
+        {groups.filter((group) => group.modules.length > 0).map((group) => {
+          const CardHeading = group.title ? "h4" : "h3";
+          return (
+            <div key={group.title ?? "modules"}>
+              {group.title && <h3 className="mb-3 font-bold text-taisp-blue-dark">{group.title}</h3>}
+              <div className="grid gap-4 md:grid-cols-2">
+                {group.modules.map(({ module: m, semester, details }) => (
+                  <article key={m.id} className="rounded-xl p-4 ring-1 ring-slate-200">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-mono text-sm font-bold text-taisp-blue">{m.code}</p>
+                      {semester && (
+                        <span className="rounded-full bg-taisp-gold-soft px-2 py-0.5 text-xs font-semibold text-taisp-blue-dark">{semester.toUpperCase()}</span>
+                      )}
+                      {details?.majors.map((major) => (
+                        <span key={major} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{major}</span>
+                      ))}
+                    </div>
+                    <CardHeading className="font-bold">
+                      {semester ? (
+                        <Link
+                          href={`/modules/${semester}/${encodeURIComponent(m.id)}`}
+                          className="text-taisp-blue underline underline-offset-2 hover:text-taisp-blue-dark"
+                        >
+                          {m.name}
+                        </Link>
+                      ) : m.name}
+                    </CardHeading>
+                    <p className="mt-1 text-sm text-slate-600">{m.summary}</p>
+                    {m.tools.length > 0 && (
+                      <p className="mt-2 text-sm">
+                        <span className="font-semibold">Tools:</span> {m.tools.join(", ")}
+                      </p>
+                    )}
+                    {m.prep.length > 0 && (
+                      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
+                        {m.prep.map((p) => <li key={p}>{p}</li>)}
+                      </ul>
+                    )}
+                    {m.assessment && m.assessment.length > 0 && (
+                      <table className="mt-3 w-full text-sm">
+                        <caption className="mb-1 text-left font-semibold">Assessment</caption>
+                        <thead>
+                          <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                            <th scope="col" className="py-1 font-semibold">Component</th>
+                            <th scope="col" className="py-1 text-right font-semibold">Weight</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {m.assessment.map((a) => (
+                            <tr key={a.component} className="border-b border-slate-100">
+                              <td className="py-1">{a.component}</td>
+                              <td className="py-1 text-right tabular-nums">{a.weight}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </SectionCard>
+  );
+}
+
+function ModuleFilter<Option extends string>({ label, options, selected, onSelect }: {
+  label: "Major" | "Semester";
+  options: readonly Option[];
+  selected: Option;
+  onSelect: (option: Option) => void;
+}) {
+  return (
+    <fieldset aria-label={`Filter modules by ${label.toLowerCase()}`} className="min-w-0">
+      <legend className="mb-2 text-sm font-semibold text-slate-700">{label}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={selected === option}
+            onClick={() => onSelect(option)}
+            className="rounded-full px-4 py-2 text-sm font-semibold text-taisp-blue ring-1 ring-slate-200 hover:bg-slate-50 aria-pressed:bg-taisp-blue aria-pressed:text-white aria-pressed:ring-taisp-blue"
+          >
+            {option === "All" ? option : option.toUpperCase()}
+          </button>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
