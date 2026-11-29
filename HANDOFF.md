@@ -2,6 +2,44 @@
 
 Record incomplete work and integration requirements here. Newest first.
 
+## 2026-11-29: Year 2 guide (branch `taisp-guide-mvp-Y2-features`)
+
+**What's there:** Year 2 now has seed content (`src/data/year2.ts`), so its
+tab is available without an approved contribution (`getGuide` treats Years 1
+and 2 as seeded).
+- **Modules for Sem 1 / Sem 2:** SC2301, SC2302 and SC2006 in Sem 1; SC2207
+  in Sem 2. Details and TAISP class groups come from NTUMods
+  (`ntumods.com/mods/<code>`), AY2026/27 offerings. Class times need
+  refreshing each academic year.
+- **URECA:** key deliverable deadlines from the NTU URECA "Current Students"
+  page, as a seeded section (contributed-section shape, so it's editable
+  through Contribute). The dates recur yearly; the page was read through a
+  summary, so they're worth re-checking against the live page.
+- **CCDS professors:** 121 faculty with emails, research keywords and profile
+  links, parsed from the NTU "Faculty at CCDS" page into
+  `src/data/ccds-faculty.ts`. Shown as a searchable list inside the URECA
+  section. 7 entries list a school other than CCDS (joint appointments) and
+  show it under their name.
+
+**Data shape change (additive):** `ModuleInfo` has an optional `semester`
+(1 or 2). When a year's modules have one, the dashboard shows a card per
+semester ("Modules for Sem N"); otherwise one card as before (Year 1 is
+unchanged). `/api/guide/[year]` includes the field when set.
+
+**Known limitations:**
+- Contribute has no semester field: editing a module keeps its semester, but
+  a module added through Contribute shows under "Other modules".
+- The CCDS directory is a static file imported by the dashboard, not part of
+  the guide API, so it can't be edited through Contribute. Update it by
+  re-parsing the faculty page.
+- Not yet added: the module resources from the shared OneDrive folder (needs
+  NTU sign-in) and the WIS URECA supervisor list (needs a WIS session).
+- Contributed sections no longer show the "Added by TAISP contributors."
+  subtitle, since seeded sections use the same component.
+- `next dev` (Next.js 16) appends a "nextjs-agent-rules" block to AGENTS.md
+  on startup. It's committed so the tree stays clean; set
+  `agentRules: false` in `next.config.ts` to stop it.
+
 ## 2026-11-29: Moderator sign-in, invitations, no self-review (branch `feat/taisp-guide-mvp`)
 
 **Sign-in views:** `/login` (scholars) and `/login/moderator` (moderators and

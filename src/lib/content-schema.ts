@@ -184,7 +184,8 @@ export function fromFields(kind: SectionKind, f: Fields, id: string, year: YearO
       } satisfies Faq;
     case "tips":
       return { id, title: f.title, body: f.body, source: (existing as SeniorTip | undefined)?.source ?? "TAISP community" } satisfies SeniorTip;
-    case "modules":
+    case "modules": {
+      const semester = (existing as ModuleInfo | undefined)?.semester;
       return {
         id,
         code: f.code.toUpperCase(),
@@ -193,7 +194,9 @@ export function fromFields(kind: SectionKind, f: Fields, id: string, year: YearO
         tools: splitLines(f.tools),
         prep: splitLines(f.prep),
         needsVerification: (existing as ModuleInfo | undefined)?.needsVerification ?? false,
+        ...(semester ? { semester } : {}),
       } satisfies ModuleInfo;
+    }
     case "resources":
       return { id, title: f.title, description: f.description, link: fieldsToLink(f) } satisfies Resource;
     case "custom":

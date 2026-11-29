@@ -3,6 +3,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { MOCK_USERS, type MockUserRecord } from "@/data/mock-users";
 import { FAQS } from "@/data/faqs";
 import { YEAR1_CONTENT } from "@/data/year1";
+import { YEAR2_CONTENT } from "@/data/year2";
 import { type Faq, type YearContent, type YearGuide, type YearOfStudy } from "@/data/types";
 import { canReviewContribution, isReviewer, type Role } from "./roles";
 import {
@@ -132,7 +133,7 @@ const emptyYear = (): YearContent => ({ checklist: [], tips: [], modules: [], re
 function seed(): Store {
   const store: Store = {
     faqs: structuredClone(FAQS),
-    years: { 1: structuredClone(YEAR1_CONTENT), 2: emptyYear(), 3: emptyYear(), 4: emptyYear() },
+    years: { 1: structuredClone(YEAR1_CONTENT), 2: structuredClone(YEAR2_CONTENT), 3: emptyYear(), 4: emptyYear() },
     questions: [],
     answers: [],
     contributions: [],
@@ -237,9 +238,9 @@ export function getFaqs(): Faq[] {
 export function getGuide(year: YearOfStudy): YearGuide {
   const content = db.years[year];
   const faqs = faqsForYear(db, year);
-  // Year 1 always has content; other years appear once a change for them is
-  // approved. (Shared FAQs alone don't count, or every year would show.)
-  const hasContent = year === 1 || db.updates.some((u) => u.year === year);
+  // Years 1 and 2 have seed content; other years appear once a change for them
+  // is approved. (Shared FAQs alone don't count, or every year would show.)
+  const hasContent = year === 1 || year === 2 || db.updates.some((u) => u.year === year);
   return hasContent ? { year, available: true, faqs, ...structuredClone(content) } : { year, available: false };
 }
 

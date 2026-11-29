@@ -43,6 +43,8 @@ export type ModuleInfo = {
   prep: string[];
   /** True when the semester placement hasn't been confirmed against the official curriculum. */
   needsVerification: boolean;
+  /** Semester the module is taken in. When set, modules are grouped by semester. */
+  semester?: 1 | 2;
 };
 
 export type Resource = {
@@ -50,6 +52,17 @@ export type Resource = {
   title: string;
   description: string;
   link?: Link;
+};
+
+/** A faculty member in the static CCDS directory (shown under URECA). */
+export type FacultyMember = {
+  /** Name with title prefix, as listed by NTU, e.g. "Assoc Prof A S Madhukumar". */
+  name: string;
+  email: string;
+  /** Only set when NTU lists a school other than CCDS (joint appointments). */
+  school?: string;
+  profile: string;
+  keywords: string[];
 };
 
 /** An item in a section created through Contribute. */

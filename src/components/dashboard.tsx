@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from "./app-shell";
 import { api } from "@/lib/api-client";
-import { YEARS, type ChecklistItem, type CustomSection, type Faq, type YearGuide, type YearOfStudy } from "@/data/types";
+import { CCDS_FACULTY, CCDS_FACULTY_SOURCE } from "@/data/ccds-faculty";
+import { YEARS, type ChecklistItem, type CustomSection, type Faq, type ModuleInfo, type YearGuide, type YearOfStudy } from "@/data/types";
 
 export function Dashboard() {
   const user = useCurrentUser();
@@ -85,15 +86,15 @@ function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string 
   const firstYear = guide.year === 1;
   const has = {
     checklist: guide.checklist.length > 0,
-    modules: guide.modules.length > 0,
     tips: guide.tips.length > 0,
     faqs: guide.faqs.length > 0,
     resources: guide.resources.length > 0,
   };
+  const moduleGroups = groupModules(guide.modules, firstYear);
   // Empty built-in sections are hidden; contributed sections come last.
   const sections = [
     has.checklist && { id: "checklist", label: "Checklist" },
-    has.modules && { id: "modules", label: firstYear ? "Semester 1 modules" : "Modules" },
+    ...moduleGroups.map((g) => ({ id: g.id, label: g.title })),
     has.tips && { id: "tips", label: "Senior tips" },
     has.faqs && { id: "faqs", label: "FAQs" },
     has.resources && { id: "resources", label: "Courses & reading" },
@@ -121,7 +122,9 @@ function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string 
           storageKey={`taisp:checklist:y${guide.year}:${userId}`}
         />
       )}
-      {has.modules && <Modules guide={guide} title={firstYear ? "Semester 1 modules" : "Modules"} />}
+      {moduleGroups.map((g) => (
+        <Modules key={g.id} id={g.id} title={g.title} modules={g.modules} />
+      ))}
       {has.tips && <Tips guide={guide} />}
       {has.faqs && <Faqs faqs={guide.faqs} />}
       {has.resources && <Resources guide={guide} />}
@@ -144,7 +147,7 @@ function SectionCard({ id, title, subtitle, children }: { id: string; title: str
 
 function CustomSectionCard({ section }: { section: CustomSection }) {
   return (
-    <SectionCard id={section.id} title={section.heading} subtitle="Added by TAISP contributors.">
+    <SectionCard id={section.id} title={section.heading}>
       <ul className="grid gap-3 sm:grid-cols-2">
         {section.items.map((item) => (
           <li key={item.id} className="rounded-xl p-4 ring-1 ring-slate-200">
@@ -158,7 +161,61 @@ function CustomSectionCard({ section }: { section: CustomSection }) {
           </li>
         ))}
       </ul>
+      {/* The Year 2 seed's URECA section also carries the CCDS faculty directory. */}
+      {section.id === "ureca" && <FacultyDirectory />}
     </SectionCard>
+  );
+}
+
+function FacultyDirectory() {
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return CCDS_FACULTY;
+    return CCDS_FACULTY.filter((f) => `${f.name} ${f.email} ${f.keywords.join(" ")}`.toLowerCase().includes(q));
+  }, [query]);
+
+  return (
+    <div className="mt-6">
+      <h3 className="text-lg font-bold text-taisp-blue">CCDS professors</h3>
+      <p className="mt-1 text-sm text-slate-600">
+        Looking for a URECA supervisor? Search by name or research area, then email them.{" "}
+        <a href={CCDS_FACULTY_SOURCE} target="_blank" rel="noreferrer" className="font-medium text-taisp-blue underline underline-offset-2">
+          Source: Faculty at CCDS
+        </a>
+      </p>
+      <input
+        type="search"
+        placeholder="Search professors or research areas, e.g. computer vision…"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        aria-label="Search CCDS professors"
+        className="my-3 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-taisp-blue focus:outline-none focus:ring-2 focus:ring-taisp-blue/20"
+      />
+      <p className="mb-2 text-xs text-slate-500">
+        {filtered.length} of {CCDS_FACULTY.length} shown
+      </p>
+      {filtered.length === 0 ? (
+        <p className="text-sm text-slate-600">No professor matches that.</p>
+      ) : (
+        <ul className="max-h-[32rem] divide-y divide-slate-200 overflow-y-auto rounded-xl ring-1 ring-slate-200">
+          {filtered.map((f) => (
+            <li key={f.email} className="p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <a href={f.profile} target="_blank" rel="noreferrer" className="font-semibold hover:text-taisp-blue hover:underline">
+                  {f.name}
+                </a>
+                <a href={`mailto:${f.email}`} className="break-all text-sm font-medium text-taisp-blue underline underline-offset-2">
+                  {f.email}
+                </a>
+              </div>
+              {f.school && <p className="text-xs text-slate-500">{f.school}</p>}
+              {f.keywords.length > 0 && <p className="mt-0.5 text-xs text-slate-600">{f.keywords.join(" · ")}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -238,16 +295,34 @@ function Checklist({ title, items, storageKey }: { title: string; items: Checkli
   );
 }
 
-function Modules({ guide, title }: { guide: AvailableGuide; title: string }) {
+type ModuleGroup = { id: string; title: string; modules: ModuleInfo[] };
+
+/** One card per semester when modules have one; otherwise a single card. */
+function groupModules(modules: ModuleInfo[], firstYear: boolean): ModuleGroup[] {
+  if (modules.length === 0) return [];
+  if (!modules.some((m) => m.semester)) {
+    return [{ id: "modules", title: firstYear ? "Semester 1 modules" : "Modules", modules }];
+  }
+  const groups: ModuleGroup[] = [1, 2].map((sem) => ({
+    id: `modules-sem${sem}`,
+    title: `Modules for Sem ${sem}`,
+    modules: modules.filter((m) => m.semester === sem),
+  }));
+  // Modules added through Contribute have no semester yet.
+  groups.push({ id: "modules", title: "Other modules", modules: modules.filter((m) => !m.semester) });
+  return groups.filter((g) => g.modules.length > 0);
+}
+
+function Modules({ id, title, modules }: { id: string; title: string; modules: ModuleInfo[] }) {
   return (
-    <SectionCard id="modules" title={title} subtitle="What seniors say about these modules.">
-      {guide.modules.some((m) => m.needsVerification) && (
+    <SectionCard id={id} title={title} subtitle="What seniors say about these modules.">
+      {modules.some((m) => m.needsVerification) && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Check your official timetable: these modules come from the welcome pack, and their semester placement hasn&apos;t been confirmed.
+          Check your official timetable: the semester placement of some of these modules hasn&apos;t been confirmed.
         </p>
       )}
       <div className="grid gap-4 md:grid-cols-2">
-        {guide.modules.map((m) => (
+        {modules.map((m) => (
           <article key={m.code} className="rounded-xl p-4 ring-1 ring-slate-200">
             <p className="font-mono text-sm font-bold text-taisp-gold">{m.code}</p>
             <h3 className="font-bold">{m.name}</h3>

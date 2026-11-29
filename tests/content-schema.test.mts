@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeDiff, fromFields, listSections, normaliseFields, sectionKind, toFields } from "../src/lib/content-schema.ts";
 import { YEAR1_CONTENT } from "../src/data/year1.ts";
+import { YEAR2_CONTENT } from "../src/data/year2.ts";
 import { FAQS } from "../src/data/faqs.ts";
 
 test("rejects missing required fields", () => {
@@ -39,6 +40,10 @@ test("item -> fields -> item keeps the item unchanged", () => {
 
   const mod = YEAR1_CONTENT.modules[0];
   assert.deepEqual(fromFields("modules", toFields("modules", mod), mod.id, 1, mod), mod);
+
+  // The semester isn't an editable field, so an edit must keep it.
+  const y2mod = YEAR2_CONTENT.modules.find((m) => m.semester === 2)!;
+  assert.deepEqual(fromFields("modules", { ...toFields("modules", y2mod), summary: "Changed" }, y2mod.id, 2, y2mod), { ...y2mod, summary: "Changed" });
 });
 
 test("new FAQs belong to the year they were added for, with lowercase keywords", () => {
