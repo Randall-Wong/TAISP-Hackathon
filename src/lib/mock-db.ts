@@ -115,6 +115,7 @@ export type ModeratorInvite = {
 type Store = {
   faqs: Faq[];
   years: Record<YearOfStudy, YearContent>;
+  year1ModuleSeed?: YearContent["modules"];
   questions: CommunityQuestion[];
   answers: CommunityAnswer[];
   contributions: Contribution[];
@@ -133,6 +134,7 @@ function seed(): Store {
   const store: Store = {
     faqs: structuredClone(FAQS),
     years: { 1: structuredClone(YEAR1_CONTENT), 2: emptyYear(), 3: emptyYear(), 4: emptyYear() },
+    year1ModuleSeed: YEAR1_CONTENT.modules,
     questions: [],
     answers: [],
     contributions: [],
@@ -174,6 +176,24 @@ const db: Store = (globalForDb.__taispMockDb ??= seed());
 // A store kept across dev hot reloads may predate these fields.
 db.roleGrants ??= {};
 db.invites ??= [];
+
+// Hot reload retains the store. Refresh the curriculum while keeping approved
+// edits to retained modules and modules added through Contribute.
+if (JSON.stringify(db.year1ModuleSeed) !== JSON.stringify(YEAR1_CONTENT.modules)) {
+  const previousSeedIds = new Set(db.year1ModuleSeed?.map((module) => module.id) ?? ["sc1303", "sc1006"]);
+  const currentModules = new Map(db.years[1].modules.map((module) => [module.id, module]));
+  const editedModuleIds = new Set(db.contributions
+    .filter((entry) => entry.year === 1 && entry.sectionKind === "modules" && entry.action === "edit" && entry.status === "approved")
+    .map((entry) => entry.itemId));
+
+  const seedModules = YEAR1_CONTENT.modules.map((module) =>
+    (editedModuleIds.has(module.id) ? currentModules.get(module.id) : undefined) ?? structuredClone(module)
+  );
+  const seedIds = new Set(seedModules.map((module) => module.id));
+  const contributedModules = db.years[1].modules.filter((module) => !previousSeedIds.has(module.id) && !seedIds.has(module.id));
+  db.years[1].modules = [...seedModules, ...contributedModules];
+  db.year1ModuleSeed = YEAR1_CONTENT.modules;
+}
 
 function toPublicUser(u: MockUserRecord): PublicUser {
   return { id: u.id, name: u.name, email: u.email, year: u.year, role: db.roleGrants[u.id] ?? u.role };

@@ -75,7 +75,8 @@ test("lists built-in then custom sections with item labels", () => {
     sections.map((s) => s.id),
     ["checklist", "modules", "tips", "faqs", "resources", "sec-1"],
   );
-  assert.equal(sections.find((s) => s.id === "modules")!.items[0].label, "SC1303 Programming with Data Structures and Algorithms");
+  const modules = sections.find((s) => s.id === "modules")!.items;
+  assert.equal(modules.find((item) => item.id === "sc1303")?.label, "SC1303 Programming with Data Structures and Algorithms");
   assert.equal(sectionKind("sec-1"), "custom");
   assert.equal(sectionKind("faqs"), "faqs");
 });
