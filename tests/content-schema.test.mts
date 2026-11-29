@@ -39,6 +39,7 @@ test("item -> fields -> item keeps the item unchanged", () => {
 
   const mod = YEAR1_CONTENT.modules[0];
   assert.deepEqual(fromFields("modules", toFields("modules", mod), mod.id, 1, mod), mod);
+
 });
 
 test("new FAQs belong to the year they were added for, with lowercase keywords", () => {

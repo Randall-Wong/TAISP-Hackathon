@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { ModuleInfo, YearGuide } from "@/data/types";
-import type { Year1ModuleDetails, Year1Semester } from "@/data/year1";
+import type { ModuleInfo, YearGuide, YearOfStudy } from "@/data/types";
+import type { ModuleDetails as StudyPlanDetails, StudySemester } from "@/data/module-plans";
 import { api } from "@/lib/api-client";
 
-export function ModuleDetails({ id, semester, details }: { id: string; semester: Year1Semester; details?: Year1ModuleDetails }) {
+export function ModuleDetails({ id, year, semester, details }: { id: string; year: YearOfStudy; semester: StudySemester; details?: StudyPlanDetails }) {
   const [moduleInfo, setModuleInfo] = useState<ModuleInfo | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    api<{ guide: YearGuide }>("/api/guide/1")
+    api<{ guide: YearGuide }>(`/api/guide/${year}`)
       .then(({ guide }) => {
         if (active) setModuleInfo(guide.available ? guide.modules.find((module) => module.id === id) ?? null : null);
       })
@@ -22,7 +22,7 @@ export function ModuleDetails({ id, semester, details }: { id: string; semester:
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, year]);
 
   return (
     <div className="space-y-4">

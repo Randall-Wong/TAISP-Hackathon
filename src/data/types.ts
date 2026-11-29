@@ -52,6 +52,17 @@ export type Resource = {
   link?: Link;
 };
 
+/** A faculty member in the static CCDS directory (shown under URECA). */
+export type FacultyMember = {
+  /** Name with title prefix, as listed by NTU, e.g. "Assoc Prof A S Madhukumar". */
+  name: string;
+  email: string;
+  /** Only set when NTU lists a school other than CCDS (joint appointments). */
+  school?: string;
+  profile: string;
+  keywords: string[];
+};
+
 /** An item in a section created through Contribute. */
 export type CustomItem = {
   id: string;

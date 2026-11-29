@@ -2,6 +2,57 @@
 
 Record incomplete work and integration requirements here. Newest first.
 
+## 2026-11-29: Year 2 guide (branch `taisp-guide-mvp-Y2-features`)
+
+**What's there:** Year 2 now has seed content (`src/data/year2.ts`), so its
+tab is available without an approved contribution (`getGuide` treats Years 1
+and 2 as seeded).
+- **Modules:** same design as Year 1 (cards with Major and Semester filters,
+  each linking to `/modules/<semester>/<id>`). Placement per major follows
+  the AY2025-26 TAISP curricula for CSC, DSAI and AISC (the cohort in Year 2
+  during AY2026/27); summaries and links come from NTUMods. Majors take some
+  modules in different semesters (e.g. CC0007 is Y2S1 for CSC/DSAI, Y2S2 for
+  AISC), so a module can have a card in each semester. Deliberate deviation
+  from the AISC PDF: SC2301/SC2302 are placed in Y2S1 and SC2300 in Y2S2 for
+  all majors, matching NTUMods' AY2026/27 offerings. Ethical AI and AI for
+  Society have no course code in the plan yet ("SCxxxx").
+- **URECA:** key deliverable deadlines from the NTU URECA "Current Students"
+  page, as a seeded section (contributed-section shape, so it's editable
+  through Contribute). The dates recur yearly; the page was read through a
+  summary, so they're worth re-checking against the live page.
+- **CCDS professors:** 121 faculty with emails, research keywords and profile
+  links, parsed from the NTU "Faculty at CCDS" page into
+  `src/data/ccds-faculty.ts`. Shown as a searchable list inside the URECA
+  section. 7 entries list a school other than CCDS (joint appointments) and
+  show it under their name.
+
+**Module plans:** `src/data/module-plans.ts` maps each year to its study plan
+(`MODULE_PLANS`: semester keys and per-semester details, reusing Year 1's
+`Year1ModuleDetails` shape, which gains the "CSL" course type). The dashboard
+Modules card and the module page route (`/modules/[semester]/[id]`) read
+from it, so Year 1 and Year 2 share one implementation; adding Year 3 means
+adding its data and one entry there. `ModuleDetails` now takes the year and
+fetches `/api/guide/<year>`. No API or `ModuleInfo` changes.
+
+**Known limitations:**
+- Study-plan details (majors, AU, assessment, links) aren't editable through
+  Contribute; a module added through Contribute shows under "Other modules".
+- Assessment breakdowns exist only for SC2301 and SC2006 so far.
+- Year 2 data is reloaded only on a dev server restart (Year 1 has a
+  hot-reload refresh in `mock-db.ts`; Year 2 doesn't).
+- `tests/module-plans.test.mts` mirrors `MODULE_PLANS` rather than importing
+  it, because the Node test runner can't resolve extensionless value imports.
+- The CCDS directory is a static file imported by the dashboard, not part of
+  the guide API, so it can't be edited through Contribute. Update it by
+  re-parsing the faculty page.
+- Not yet added: the module resources from the shared OneDrive folder (needs
+  NTU sign-in) and the WIS URECA supervisor list (needs a WIS session).
+- Contributed sections no longer show the "Added by TAISP contributors."
+  subtitle, since seeded sections use the same component.
+- `next dev` (Next.js 16) appends a "nextjs-agent-rules" block to AGENTS.md
+  on startup. It's committed so the tree stays clean; set
+  `agentRules: false` in `next.config.ts` to stop it.
+
 ## 2026-11-29: Moderator sign-in, invitations, no self-review (branch `feat/taisp-guide-mvp`)
 
 **Sign-in views:** `/login` (scholars) and `/login/moderator` (moderators and

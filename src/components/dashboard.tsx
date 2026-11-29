@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from "./app-shell";
 import { api } from "@/lib/api-client";
-import { YEARS, type ChecklistItem, type CustomSection, type Faq, type YearGuide, type YearOfStudy } from "@/data/types";
-import { TAISP_MAJORS, YEAR1_MODULE_DETAILS, YEAR1_SEMESTERS } from "@/data/year1";
+import { CCDS_FACULTY, CCDS_FACULTY_SOURCE } from "@/data/ccds-faculty";
+import { YEARS, type ChecklistItem, type CustomSection, type Faq, type ModuleInfo, type YearGuide, type YearOfStudy } from "@/data/types";
+import { MODULE_PLANS, semesterLabel, type ModuleDetails } from "@/data/module-plans";
+import { TAISP_MAJORS } from "@/data/year1";
 
 export function Dashboard() {
   const user = useCurrentUser();
@@ -122,7 +124,7 @@ function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string 
           storageKey={`taisp:checklist:y${guide.year}:${userId}`}
         />
       )}
-      {has.modules && <Modules guide={guide} />}
+      {has.modules && <Modules key={guide.year} guide={guide} />}
       {has.tips && <Tips guide={guide} />}
       {has.faqs && <Faqs faqs={guide.faqs} />}
       {has.resources && <Resources guide={guide} />}
@@ -145,7 +147,7 @@ function SectionCard({ id, title, subtitle, children }: { id: string; title: str
 
 function CustomSectionCard({ section }: { section: CustomSection }) {
   return (
-    <SectionCard id={section.id} title={section.heading} subtitle="Added by TAISP contributors.">
+    <SectionCard id={section.id} title={section.heading}>
       <ul className="grid gap-3 sm:grid-cols-2">
         {section.items.map((item) => (
           <li key={item.id} className="rounded-xl p-4 ring-1 ring-slate-200">
@@ -159,7 +161,61 @@ function CustomSectionCard({ section }: { section: CustomSection }) {
           </li>
         ))}
       </ul>
+      {/* The Year 2 seed's URECA section also carries the CCDS faculty directory. */}
+      {section.id === "ureca" && <FacultyDirectory />}
     </SectionCard>
+  );
+}
+
+function FacultyDirectory() {
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return CCDS_FACULTY;
+    return CCDS_FACULTY.filter((f) => `${f.name} ${f.email} ${f.keywords.join(" ")}`.toLowerCase().includes(q));
+  }, [query]);
+
+  return (
+    <div className="mt-6">
+      <h3 className="text-lg font-bold text-taisp-blue">CCDS professors</h3>
+      <p className="mt-1 text-sm text-slate-600">
+        Looking for a URECA supervisor? Search by name or research area, then email them.{" "}
+        <a href={CCDS_FACULTY_SOURCE} target="_blank" rel="noreferrer" className="font-medium text-taisp-blue underline underline-offset-2">
+          Source: Faculty at CCDS
+        </a>
+      </p>
+      <input
+        type="search"
+        placeholder="Search professors or research areas, e.g. computer vision…"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        aria-label="Search CCDS professors"
+        className="my-3 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-taisp-blue focus:outline-none focus:ring-2 focus:ring-taisp-blue/20"
+      />
+      <p className="mb-2 text-xs text-slate-500">
+        {filtered.length} of {CCDS_FACULTY.length} shown
+      </p>
+      {filtered.length === 0 ? (
+        <p className="text-sm text-slate-600">No professor matches that.</p>
+      ) : (
+        <ul className="max-h-[32rem] divide-y divide-slate-200 overflow-y-auto rounded-xl ring-1 ring-slate-200">
+          {filtered.map((f) => (
+            <li key={f.email} className="p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <a href={f.profile} target="_blank" rel="noreferrer" className="font-semibold hover:text-taisp-blue hover:underline">
+                  {f.name}
+                </a>
+                <a href={`mailto:${f.email}`} className="break-all text-sm font-medium text-taisp-blue underline underline-offset-2">
+                  {f.email}
+                </a>
+              </div>
+              {f.school && <p className="text-xs text-slate-500">{f.school}</p>}
+              {f.keywords.length > 0 && <p className="mt-0.5 text-xs text-slate-600">{f.keywords.join(" · ")}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -240,36 +296,37 @@ function Checklist({ title, items, storageKey }: { title: string; items: Checkli
 }
 
 const MAJOR_OPTIONS = ["All", ...TAISP_MAJORS] as const;
-const SEMESTER_OPTIONS = ["All", ...YEAR1_SEMESTERS] as const;
+
+type ModuleEntry = { module: ModuleInfo; semester?: string; details?: ModuleDetails };
 
 function Modules({ guide }: { guide: AvailableGuide }) {
   const [major, setMajor] = useState<(typeof MAJOR_OPTIONS)[number]>("All");
-  const [selectedSemester, setSelectedSemester] = useState<(typeof SEMESTER_OPTIONS)[number]>("All");
-  const firstYear = guide.year === 1;
-  const modules = guide.modules.map((module) => {
-    const semester = firstYear
-      ? YEAR1_SEMESTERS.find((term) => Object.hasOwn(YEAR1_MODULE_DETAILS[term], module.id))
-      : undefined;
-    const details = semester ? YEAR1_MODULE_DETAILS[semester][module.id] : undefined;
-    return { module, semester, details };
+  const [selectedSemester, setSelectedSemester] = useState<string>("All");
+  const plan = MODULE_PLANS[guide.year];
+  // One card per semester the module appears in: majors can take the same
+  // module in different semesters (e.g. SC2301 is Y2S1 for CSC, Y2S2 for AISC).
+  const modules = guide.modules.flatMap((module): ModuleEntry[] => {
+    if (!plan) return [{ module }];
+    const semesters = plan.semesters.filter((term) => Object.hasOwn(plan.details[term], module.id));
+    if (semesters.length === 0) return [{ module }];
+    return semesters.map((semester) => ({ module, semester, details: plan.details[semester][module.id] }));
   }).filter(({ semester, details }) =>
-    !firstYear || (
+    !plan || (
       (selectedSemester === "All" || semester === selectedSemester) &&
       (major === "All" || details?.majors.includes(major))
     )
   );
-  const groups = firstYear ? [
-    { title: "Semester 1", modules: modules.filter(({ semester }) => semester === "y1s1") },
-    { title: "Semester 2", modules: modules.filter(({ semester }) => semester === "y1s2") },
+  const groups = plan ? [
+    ...plan.semesters.map((term) => ({ title: semesterLabel(term), modules: modules.filter(({ semester }) => semester === term) })),
     { title: "Other modules", modules: modules.filter(({ semester }) => !semester) },
   ] : [{ title: null, modules }];
 
   return (
-    <SectionCard id="modules" title="Modules" subtitle={firstYear ? "AY2026/27 TAISP study plans" : undefined}>
-      {firstYear && (
+    <SectionCard id="modules" title="Modules" subtitle={plan?.source}>
+      {plan && (
         <div className="mb-4 flex flex-wrap gap-x-6 gap-y-3">
           <ModuleFilter label="Major" options={MAJOR_OPTIONS} selected={major} onSelect={setMajor} />
-          <ModuleFilter label="Semester" options={SEMESTER_OPTIONS} selected={selectedSemester} onSelect={setSelectedSemester} />
+          <ModuleFilter label="Semester" options={["All", ...plan.semesters]} selected={selectedSemester} onSelect={setSelectedSemester} />
         </div>
       )}
       {modules.some(({ module }) => module.needsVerification) && (
@@ -286,7 +343,7 @@ function Modules({ guide }: { guide: AvailableGuide }) {
               {group.title && <h3 className="mb-3 font-bold text-taisp-blue-dark">{group.title}</h3>}
               <div className="grid gap-4 md:grid-cols-2">
                 {group.modules.map(({ module: m, semester, details }) => (
-                  <article key={m.id} className="rounded-xl p-4 ring-1 ring-slate-200">
+                  <article key={`${semester ?? "other"}:${m.id}`} className="rounded-xl p-4 ring-1 ring-slate-200">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-mono text-sm font-bold text-taisp-blue">{m.code}</p>
                       {semester && (

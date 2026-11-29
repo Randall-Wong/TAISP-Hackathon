@@ -29,6 +29,7 @@ moderators and the TAISP Office sign in at `/login/moderator`.
 | alex.tan@e.ntu.edu.sg | 1 | Scholar | Scholar |
 | jordan.lim@e.ntu.edu.sg | 1 | Scholar | Scholar |
 | sam.wee@e.ntu.edu.sg | 2 | Scholar | Scholar |
+| sam.lee@e.ntu.edu.sg | 2 | Scholar | Scholar |
 | priya.raman@e.ntu.edu.sg | 3 | Scholar | Scholar |
 | taisp.committee@e.ntu.edu.sg | 4 | Moderator | Both (same password) |
 | taisp.office@ntu.edu.sg | – | TAISP Office | Moderator only |
@@ -54,7 +55,7 @@ On Windows PowerShell, if `npm`/`vercel` scripts are blocked, use `npm.cmd` / `v
 ## Features
 
 - **Sign-in:** separate scholar (`/login`) and moderator (`/login/moderator`) pages, both using the NTU email (`@e.ntu.edu.sg` / `@ntu.edu.sg`) and password from the mock user database. A moderator who is also a scholar uses the same credentials on both; moderator tools (Review, Moderators, Audit log) only appear after the moderator sign-in. Sessions are signed, HttpOnly cookies that record which page was used.
-- **Dashboard:** Year 1–4 tabs. Year 1 has a preparation checklist (progress saved in the browser), Semester 1 module notes, senior tips, searchable FAQs, recommended courses and reading, plus any sections added through Contribute. Years 2–4 show "coming soon" until a contribution for that year is approved.
+- **Dashboard:** Year 1–4 tabs. Year 1 has a preparation checklist (progress saved in the browser), Semester 1 module notes, senior tips, searchable FAQs, recommended courses and reading, plus any sections added through Contribute. Year 2 has the same module cards and Major/Semester filters as Year 1, each linking to a module page, following the AY2025-26 TAISP curricula for CSC, DSAI and AISC, plus a URECA section with key deliverable deadlines and a searchable directory of CCDS professors and their emails. Years 3–4 show "coming soon" until a contribution for that year is approved.
 - **TAISP Bot** (`/ask`): pick your year and ask a question. Keyword matches against the FAQs are suggested; if none match (or they didn't help), the question is posted anonymously to the community board.
 - **Community board** (`/community`): anonymous questions and answers, filterable by year.
 - **Contribute** (`/contribute`): add information to a section (or create a new section), or change an existing item. Changes go to reviewers first; contributors can track the status of their submissions.
@@ -73,11 +74,13 @@ src/
     login/            scholar sign-in; login/moderator/ is the moderator sign-in
     api/              mock backend (route handlers)
   components/         client UI components
-  data/               content and mock data (FAQs, Year 1 guide, demo users)
+  data/               content and mock data (FAQs, Year 1 and Year 2 guides,
+                      CCDS faculty directory, demo users)
   lib/                session tokens, FAQ matcher, content schema (editable fields,
                       validation, diffs), mock database, auth and role helpers
   proxy.ts            redirects signed-out visitors to /login
-tests/                unit tests for the FAQ matcher, session tokens, sign-in rules and content schema
+tests/                unit tests for the FAQ matcher, session tokens, sign-in rules, content schema
+                      and study-plan data
 ```
 
 ## API (mock)
