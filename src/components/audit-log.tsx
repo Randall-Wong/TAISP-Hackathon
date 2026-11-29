@@ -21,6 +21,10 @@ const ACTIONS = {
   "contribution.submit": { label: "Contributed", style: "bg-violet-50 text-violet-800" },
   "contribution.approve": { label: "Approved", style: "bg-emerald-100 text-emerald-800" },
   "contribution.reject": { label: "Rejected", style: "bg-red-100 text-red-800" },
+  "moderator.invite": { label: "Invited moderator", style: "bg-slate-800 text-white" },
+  "moderator.invite.revoke": { label: "Withdrew invite", style: "bg-slate-200 text-slate-800" },
+  "moderator.invite.accept": { label: "Became moderator", style: "bg-emerald-100 text-emerald-800" },
+  "moderator.invite.decline": { label: "Declined invite", style: "bg-slate-200 text-slate-800" },
 };
 
 const dateFormat = new Intl.DateTimeFormat("en-SG", { dateStyle: "medium", timeStyle: "short" });
@@ -45,7 +49,7 @@ export function AuditLog() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-extrabold text-taisp-blue">Audit log</h1>
-        <p className="text-sm text-slate-600">Who asked, answered, contributed and reviewed what. Use only to investigate abuse.</p>
+        <p className="text-sm text-slate-600">Who asked, answered, contributed, reviewed and invited moderators. Use only to investigate abuse.</p>
       </div>
       {error && <p className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
       {!entries && !error && <p className="text-slate-500">Loading…</p>}

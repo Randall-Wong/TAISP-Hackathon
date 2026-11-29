@@ -4,6 +4,7 @@ import { MOCK_USERS, type MockUserRecord } from "@/data/mock-users";
 import { FAQS } from "@/data/faqs";
 import { YEAR1_CONTENT } from "@/data/year1";
 import { type Faq, type YearContent, type YearGuide, type YearOfStudy } from "@/data/types";
+import { canReviewContribution, isReviewer, type Role } from "./roles";
 import {
   MAX_HEADING_LENGTH,
   MAX_NOTE_LENGTH,
@@ -41,7 +42,16 @@ export type CommunityAnswer = {
   answererId: string; // private: never sent to non-reviewers
 };
 
-export type AuditAction = "question.create" | "answer.create" | "contribution.submit" | "contribution.approve" | "contribution.reject";
+export type AuditAction =
+  | "question.create"
+  | "answer.create"
+  | "contribution.submit"
+  | "contribution.approve"
+  | "contribution.reject"
+  | "moderator.invite"
+  | "moderator.invite.revoke"
+  | "moderator.invite.accept"
+  | "moderator.invite.decline";
 
 export type AuditEntry = {
   id: string;
@@ -89,6 +99,19 @@ export type GuideUpdate = {
   publishedAt: string;
 };
 
+export type InviteStatus = "pending" | "accepted" | "declined" | "revoked";
+
+/** An invitation for an existing account to become a moderator. */
+export type ModeratorInvite = {
+  id: string;
+  /** The invited account's email (lowercase). */
+  email: string;
+  invitedById: string;
+  status: InviteStatus;
+  createdAt: string;
+  respondedAt: string | null;
+};
+
 type Store = {
   faqs: Faq[];
   years: Record<YearOfStudy, YearContent>;
@@ -99,6 +122,9 @@ type Store = {
   /** When each user last opened Updates. */
   updatesSeenAt: Record<string, string>;
   audit: AuditEntry[];
+  /** Roles granted in the app (accepted invitations), overriding the user directory. */
+  roleGrants: Record<string, Role>;
+  invites: ModeratorInvite[];
 };
 
 const emptyYear = (): YearContent => ({ checklist: [], tips: [], modules: [], resources: [], customSections: [] });
@@ -113,6 +139,8 @@ function seed(): Store {
     updates: [],
     updatesSeenAt: {},
     audit: [],
+    roleGrants: {},
+    invites: [],
   };
   const q1 = addQuestionTo(store, "u-1002", 1, "Is it worth joining a hall CCA in Year 1, or should I focus on settling in first?", "2026-07-24T09:15:00.000Z");
   addAnswerTo(store, "u-3001", q1.id, "Join one you're genuinely interested in. It's a good way to make friends outside TAISP, just don't overcommit before you know your quiz load.", "2026-07-24T12:40:00.000Z");
@@ -128,14 +156,27 @@ function seed(): Store {
     note: "Our phones died by day 2 of TTOP.",
     createdAt: "2026-07-23T14:00:00.000Z",
   });
+  // A suggestion from the moderator account, to show that reviewers can't
+  // approve their own changes.
+  submitTo(store, "u-9001", {
+    action: "add",
+    year: 1,
+    sectionId: "tips",
+    fields: { title: "Say hi to your seniors", body: "Most of us remember being lost in Year 1. Message the committee if you're stuck on anything." },
+    note: "Adding this as a scholar.",
+    createdAt: "2026-07-24T08:30:00.000Z",
+  });
   return store;
 }
 
 const globalForDb = globalThis as unknown as { __taispMockDb?: Store };
 const db: Store = (globalForDb.__taispMockDb ??= seed());
+// A store kept across dev hot reloads may predate these fields.
+db.roleGrants ??= {};
+db.invites ??= [];
 
 function toPublicUser(u: MockUserRecord): PublicUser {
-  return { id: u.id, name: u.name, email: u.email, year: u.year, role: u.role };
+  return { id: u.id, name: u.name, email: u.email, year: u.year, role: db.roleGrants[u.id] ?? u.role };
 }
 
 function excerpt(text: string) {
@@ -309,8 +350,9 @@ export function listContributionsBy(userId: string) {
   return db.contributions.filter((c) => c.submitterId === userId);
 }
 
-export function countPendingContributions() {
-  return db.contributions.filter((c) => c.status === "pending").length;
+/** Pending contributions this reviewer can act on (not their own). */
+export function countPendingContributions(reviewerId: string) {
+  return db.contributions.filter((c) => c.status === "pending" && canReviewContribution(reviewerId, c.submitterId)).length;
 }
 
 /** The item's fields right now, or null if it no longer exists. */
@@ -321,7 +363,7 @@ function currentFields(c: Contribution): Fields | null {
 }
 
 /** Reviewer view: includes who submitted it and the diff against the live content. */
-export function listContributionsForReview() {
+export function listContributionsForReview(reviewerId: string) {
   return db.contributions.map((c) => {
     const current = currentFields(c);
     const base = c.action === "edit" ? (c.status === "pending" ? current : c.before) : null;
@@ -335,6 +377,8 @@ export function listContributionsForReview() {
       stale: c.status === "pending" && c.action === "edit" && current !== null && computeDiff(c.sectionKind, c.before, current).length > 0,
       /** The item or section was removed, so the change can't be applied. */
       missing: c.status === "pending" && c.action === "edit" && current === null,
+      /** Submitted by this reviewer, so someone else has to review it. */
+      ownSubmission: !canReviewContribution(reviewerId, c.submitterId),
     };
   });
 }
@@ -396,6 +440,9 @@ export function reviewContribution(reviewerId: string, id: string, decision: "ap
   const c = db.contributions.find((x) => x.id === id);
   if (!c) return { error: "Contribution not found.", status: 404 } as const;
   if (c.status !== "pending") return { error: "This contribution has already been reviewed.", status: 409 } as const;
+  if (!canReviewContribution(reviewerId, c.submitterId)) {
+    return { error: "You can't review your own contribution. Another moderator or the TAISP Office has to review it.", status: 403 } as const;
+  }
   if (reviewNote.length > MAX_NOTE_LENGTH) return { error: `Keep the note under ${MAX_NOTE_LENGTH} characters.`, status: 400 } as const;
 
   if (decision === "approve") {
@@ -424,6 +471,87 @@ export function countUnreadUpdates(userId: string) {
 
 export function markUpdatesSeen(userId: string) {
   db.updatesSeenAt[userId] = new Date().toISOString();
+}
+
+// ---- Moderators & invitations ----
+
+/** Everyone with moderator or TAISP Office access. */
+export function listModerators(): PublicUser[] {
+  return MOCK_USERS.map(toPublicUser).filter((u) => isReviewer(u.role));
+}
+
+/** Reviewer view of all invitations, with who invited whom. */
+export function listInvites() {
+  return db.invites.map((i) => {
+    const invitee = MOCK_USERS.find((u) => u.email.toLowerCase() === i.email);
+    return { ...i, invitee: invitee ? toPublicUser(invitee) : null, invitedBy: findUserById(i.invitedById) };
+  });
+}
+
+export function createInvite(inviterId: string, rawEmail: string) {
+  const email = rawEmail.trim().toLowerCase();
+  const record = MOCK_USERS.find((u) => u.email.toLowerCase() === email);
+  // Invitations attach to an existing TAISP account, which is what gets the role.
+  if (!record) return { error: "No TAISP account uses that email. Check the spelling.", status: 404 } as const;
+  const invitee = toPublicUser(record);
+  if (invitee.id === inviterId) return { error: "You already have moderator access.", status: 409 } as const;
+  if (isReviewer(invitee.role)) {
+    return { error: `${invitee.name} already has ${invitee.role === "office" ? "TAISP Office" : "moderator"} access.`, status: 409 } as const;
+  }
+  if (db.invites.some((i) => i.email === email && i.status === "pending")) {
+    return { error: `${invitee.name} already has a pending invitation.`, status: 409 } as const;
+  }
+
+  const invite: ModeratorInvite = {
+    id: `inv-${randomUUID()}`,
+    email,
+    invitedById: inviterId,
+    status: "pending",
+    createdAt: new Date().toISOString(),
+    respondedAt: null,
+  };
+  db.invites.unshift(invite);
+  audit(db, "moderator.invite", inviterId, invite.id, `Invited ${email}`);
+  return { invite } as const;
+}
+
+export function revokeInvite(reviewerId: string, id: string) {
+  const invite = db.invites.find((i) => i.id === id);
+  if (!invite) return { error: "Invitation not found.", status: 404 } as const;
+  if (invite.status !== "pending") return { error: "This invitation has already been answered or withdrawn.", status: 409 } as const;
+  invite.status = "revoked";
+  invite.respondedAt = new Date().toISOString();
+  audit(db, "moderator.invite.revoke", reviewerId, invite.id, `Withdrew invitation for ${invite.email}`);
+  return { invite } as const;
+}
+
+/** Pending invitations for this account. */
+export function listMyInvites(userId: string) {
+  const user = findUserById(userId);
+  if (!user) return [];
+  return db.invites
+    .filter((i) => i.status === "pending" && i.email === user.email.toLowerCase())
+    .map((i) => ({ id: i.id, createdAt: i.createdAt, invitedBy: findUserById(i.invitedById)?.name ?? "A moderator" }));
+}
+
+export function respondToInvite(userId: string, id: string, decision: "accept" | "decline") {
+  const user = findUserById(userId);
+  const invite = db.invites.find((i) => i.id === id);
+  // Only the invited account can answer; don't reveal other people's invitations.
+  if (!user || !invite || invite.email !== user.email.toLowerCase()) return { error: "Invitation not found.", status: 404 } as const;
+  if (invite.status !== "pending") return { error: "This invitation has already been answered or withdrawn.", status: 409 } as const;
+
+  invite.status = decision === "accept" ? "accepted" : "declined";
+  invite.respondedAt = new Date().toISOString();
+  if (decision === "accept" && !isReviewer(user.role)) db.roleGrants[user.id] = "moderator";
+  audit(
+    db,
+    decision === "accept" ? "moderator.invite.accept" : "moderator.invite.decline",
+    userId,
+    invite.id,
+    `${decision === "accept" ? "Accepted" : "Declined"} moderator invitation`,
+  );
+  return { invite } as const;
 }
 
 // ---- Audit log (reviewers only) ----

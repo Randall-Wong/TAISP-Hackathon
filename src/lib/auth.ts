@@ -1,22 +1,35 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { findUserById, type PublicUser } from "./mock-db";
+import { effectiveRole, signInError, type Role, type SessionView } from "./roles";
 import { SESSION_COOKIE, getSessionSecret, verifySessionToken } from "./session-token";
 
 export const NTU_EMAIL_PATTERN = /^[a-z0-9._%+-]+@(e\.)?ntu\.edu\.sg$/i;
 
+/**
+ * The signed-in user for this request.
+ * `role` is the role that applies in this session (always "scholar" in the
+ * scholar view), so permission checks on `role` respect the sign-in view.
+ * `accountRole` is the account's actual role.
+ */
+export type SessionUser = PublicUser & { accountRole: Role; view: SessionView };
+
 /** Reads and verifies the session cookie on every call; never trust the client. */
-export function getUserFromRequest(request: NextRequest): PublicUser | null {
+export function getUserFromRequest(request: NextRequest): SessionUser | null {
   const session = verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value, getSessionSecret());
-  return session ? findUserById(session.uid) : null;
+  if (!session) return null;
+  const user = findUserById(session.uid);
+  // Re-checked on every request in case the account's role changed.
+  if (!user || signInError(user, session.view)) return null;
+  return { ...user, role: effectiveRole(user.role, session.view), accountRole: user.role, view: session.view };
 }
 
 export function unauthorized() {
   return NextResponse.json({ error: "Please sign in." }, { status: 401 });
 }
 
-export function forbidden() {
-  return NextResponse.json({ error: "You don't have access to this." }, { status: 403 });
+export function forbidden(error = "You don't have access to this.") {
+  return NextResponse.json({ error }, { status: 403 });
 }
 
 export function badRequest(error: string) {

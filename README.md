@@ -21,16 +21,17 @@ npm run dev
 ```
 
 Open http://localhost:3000 and sign in with a demo account
-(password `taisp-demo-2026` for all):
+(password `taisp-demo-2026` for all). Scholars sign in at `/login`;
+moderators and the TAISP Office sign in at `/login/moderator`.
 
-| Email | Year | Role |
-| --- | --- | --- |
-| alex.tan@e.ntu.edu.sg | 1 | Scholar |
-| jordan.lim@e.ntu.edu.sg | 1 | Scholar |
-| sam.wee@e.ntu.edu.sg | 2 | Scholar |
-| priya.raman@e.ntu.edu.sg | 3 | Scholar |
-| taisp.committee@e.ntu.edu.sg | 4 | Moderator (reviews contributions, sees the audit log) |
-| taisp.office@ntu.edu.sg | – | TAISP Office (reviews contributions, sees the audit log) |
+| Email | Year | Role | Sign-in pages |
+| --- | --- | --- | --- |
+| alex.tan@e.ntu.edu.sg | 1 | Scholar | Scholar |
+| jordan.lim@e.ntu.edu.sg | 1 | Scholar | Scholar |
+| sam.wee@e.ntu.edu.sg | 2 | Scholar | Scholar |
+| priya.raman@e.ntu.edu.sg | 3 | Scholar | Scholar |
+| taisp.committee@e.ntu.edu.sg | 4 | Moderator | Both (same password) |
+| taisp.office@ntu.edu.sg | – | TAISP Office | Moderator only |
 
 On Windows PowerShell, if `npm`/`vercel` scripts are blocked, use `npm.cmd` / `vercel.cmd`.
 
@@ -52,14 +53,15 @@ On Windows PowerShell, if `npm`/`vercel` scripts are blocked, use `npm.cmd` / `v
 
 ## Features
 
-- **Sign-in:** NTU email (`@e.ntu.edu.sg` / `@ntu.edu.sg`) and password, checked against the mock user database. Sessions are signed, HttpOnly cookies.
+- **Sign-in:** separate scholar (`/login`) and moderator (`/login/moderator`) pages, both using the NTU email (`@e.ntu.edu.sg` / `@ntu.edu.sg`) and password from the mock user database. A moderator who is also a scholar uses the same credentials on both; moderator tools (Review, Moderators, Audit log) only appear after the moderator sign-in. Sessions are signed, HttpOnly cookies that record which page was used.
 - **Dashboard:** Year 1–4 tabs. Year 1 has a preparation checklist (progress saved in the browser), Semester 1 module notes, senior tips, searchable FAQs, recommended courses and reading, plus any sections added through Contribute. Years 2–4 show "coming soon" until a contribution for that year is approved.
 - **TAISP Bot** (`/ask`): pick your year and ask a question. Keyword matches against the FAQs are suggested; if none match (or they didn't help), the question is posted anonymously to the community board.
 - **Community board** (`/community`): anonymous questions and answers, filterable by year.
 - **Contribute** (`/contribute`): add information to a section (or create a new section), or change an existing item. Changes go to reviewers first; contributors can track the status of their submissions.
-- **Review** (`/review`, moderators and TAISP Office): pending contributions with the submitter's identity and a before/after comparison against the live guide. Approving publishes the change.
+- **Review** (`/review`, moderator sign-in): pending contributions with the submitter's identity and a before/after comparison against the live guide. Approving publishes the change. Reviewers can't approve or reject their own contributions; another moderator or the TAISP Office has to.
+- **Moderators** (`/moderators`, moderator sign-in): lists moderators and invitations. Invite an existing TAISP account by NTU email; the invitee sees a banner in the app, accepts or declines, then uses the moderator sign-in. Pending invitations can be withdrawn.
 - **Updates** (`/updates`): every approved change, showing what changed and where, without the contributor's name. Unread updates show as a count on the nav tab.
-- **Audit log** (`/admin/audit`, moderators and TAISP Office): records who asked, answered, contributed and reviewed what, so abuse can be traced.
+- **Audit log** (`/admin/audit`, moderator sign-in): records who asked, answered, contributed, reviewed and invited moderators, so abuse can be traced.
 
 ## Project structure
 
@@ -67,26 +69,26 @@ On Windows PowerShell, if `npm`/`vercel` scripts are blocked, use `npm.cmd` / `v
 src/
   app/
     (app)/            signed-in pages: / (dashboard), /ask, /community, /contribute,
-                      /updates, /review, /admin/audit
-    login/            sign-in page
+                      /updates, /review, /moderators, /admin/audit
+    login/            scholar sign-in; login/moderator/ is the moderator sign-in
     api/              mock backend (route handlers)
   components/         client UI components
   data/               content and mock data (FAQs, Year 1 guide, demo users)
   lib/                session tokens, FAQ matcher, content schema (editable fields,
                       validation, diffs), mock database, auth and role helpers
   proxy.ts            redirects signed-out visitors to /login
-tests/                unit tests for the FAQ matcher, session tokens and content schema
+tests/                unit tests for the FAQ matcher, session tokens, sign-in rules and content schema
 ```
 
 ## API (mock)
 
-All routes except login/logout need a session cookie.
+All routes except login/logout need a session cookie. "Reviewers only" means a moderator or TAISP Office account signed in through the moderator sign-in.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/login` | `{ email, password }` → sets session cookie |
+| POST | `/api/auth/login` | `{ email, password, view? }` (`view`: `"scholar"` default, or `"moderator"`) → sets session cookie |
 | POST | `/api/auth/logout` | Clears session cookie |
-| GET | `/api/auth/me` | Current user |
+| GET | `/api/auth/me` | Current user: `role` is the role for this session (`"scholar"` in the scholar view), plus `accountRole` and `view` |
 | GET | `/api/guide/[year]` | Guide content for a year (`available: false` until a year has content) |
 | POST | `/api/chat` | `{ year, question, postToCommunity? }` → `faq_matches` or `posted_to_community` |
 | GET | `/api/community/questions` | Anonymous board (no user ids) |
@@ -94,9 +96,14 @@ All routes except login/logout need a session cookie.
 | GET | `/api/contributions/sections?year=` | Sections and items of a year as editable fields |
 | GET | `/api/contributions` | Your own submissions and their status |
 | POST | `/api/contributions` | `{ action: "add" | "edit", year, sectionId | newSectionHeading, itemId?, fields, note? }` |
-| GET | `/api/review/contributions` | Reviewers only: all contributions, with submitter and diff |
-| POST | `/api/review/contributions/[id]` | Reviewers only: `{ decision: "approve" | "reject", note? }` |
+| GET | `/api/review/contributions` | Reviewers only: all contributions, with submitter, diff and `ownSubmission` |
+| POST | `/api/review/contributions/[id]` | Reviewers only: `{ decision: "approve" | "reject", note? }`; 403 for your own contribution |
 | GET | `/api/updates` | Approved changes (no identities), with `unread` flags |
 | POST | `/api/updates/seen` | Marks updates as read |
-| GET | `/api/badges` | Nav counts: unread updates, pending reviews |
+| GET | `/api/badges` | Nav counts: unread updates, pending reviews (excluding your own), pending invitations |
+| GET | `/api/moderators` | Reviewers only: moderators and all invitations |
+| POST | `/api/moderators/invites` | Reviewers only: `{ email }` → invites an existing account |
+| DELETE | `/api/moderators/invites/[id]` | Reviewers only: withdraws a pending invitation |
+| GET | `/api/invites` | Your pending moderator invitations |
+| POST | `/api/invites/[id]` | `{ decision: "accept" | "decline" }` for your own invitation |
 | GET | `/api/admin/audit-log` | Reviewers only: who did what |

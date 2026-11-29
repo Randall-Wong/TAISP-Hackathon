@@ -2,6 +2,48 @@
 
 Record incomplete work and integration requirements here. Newest first.
 
+## 2026-11-29: Moderator sign-in, invitations, no self-review (branch `feat/taisp-guide-mvp`)
+
+**Sign-in views:** `/login` (scholars) and `/login/moderator` (moderators and
+TAISP Office) are separate pages that post to the same `/api/auth/login` with
+`view: "scholar" | "moderator"`. Credentials are the same for both. The session
+cookie now records the view, and `getUserFromRequest` returns `role` as the
+role for this session (always `"scholar"` in the scholar view), plus
+`accountRole` and `view`. So the existing `isReviewer(user.role)` checks
+automatically deny moderator tools in the scholar view. Rules are in
+`src/lib/roles.ts` (`signInError`, `effectiveRole`, `canReviewContribution`).
+Staff accounts with no year (TAISP Office) can only use the moderator sign-in.
+A "Switch to … view" link signs you out and opens the other sign-in page.
+
+**Breaking:** session cookies from before this change are rejected, so
+everyone has to sign in again once.
+
+**Invitations:** reviewers (moderator or Office, in the moderator view) can
+invite an existing TAISP account by email from `/moderators`. The invitee sees
+a banner in either view and accepts or declines; accepting gives the account
+the `moderator` role (stored as a role grant in the mock DB) and they then use
+the moderator sign-in. Invites can be withdrawn while pending. Invite, accept,
+decline and withdraw are in the audit log.
+
+**No self-review:** reviewers can't approve or reject contributions they
+submitted (API returns 403; the Review card explains why). Their own pending
+items don't count towards their Review badge. The seed data includes one
+pending tip from `taisp.committee` to demo this.
+
+**API changes (additive):** `view` on login; `accountRole`/`view` on
+`/api/auth/me`; `pendingInvites` on `/api/badges`; `ownSubmission` on review
+items; new `/api/moderators`, `/api/moderators/invites[/id]`, `/api/invites[/id]`.
+
+**Known limitations / for a real backend:**
+- No email is sent: the invitee only sees the invite in the app. A real version
+  would email them (e.g. via Resend) with a link.
+- Invites only work for accounts that already exist in the user directory.
+- There's no way to remove a moderator yet.
+- Role grants are in memory like everything else, so on Vercel an accepted
+  invite may not apply on every instance until there's a real database.
+- With SSO, the "view" would become a choice after sign-in rather than two
+  password forms.
+
 ## 2026-11-29: Contribute, Review and Updates (branch `feat/taisp-guide-mvp`)
 
 **How it works:** guide content now lives in the mock database (seeded from

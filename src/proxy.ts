@@ -6,7 +6,7 @@ import { SESSION_COOKIE, getSessionSecret, verifySessionToken } from "@/lib/sess
 export function proxy(request: NextRequest) {
   const signedIn = verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value, getSessionSecret()) !== null;
   const { pathname } = request.nextUrl;
-  const onLogin = pathname === "/login";
+  const onLogin = pathname === "/login" || pathname === "/login/moderator";
 
   if (!signedIn && !onLogin) {
     return NextResponse.redirect(new URL("/login", request.url));

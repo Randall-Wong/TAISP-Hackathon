@@ -3,9 +3,14 @@
 // No Next.js imports, so it can be used from proxy.ts, route handlers and tests.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import type { SessionView } from "./roles";
+
+export type { SessionView };
+
 export type SessionPayload = {
   /** User id. */
   uid: string;
+  view: SessionView;
   /** Expiry, in milliseconds since epoch. */
   exp: number;
 };
@@ -28,8 +33,8 @@ function sign(data: string, secret: string): string {
   return createHmac("sha256", secret).update(data).digest("base64url");
 }
 
-export function createSessionToken(uid: string, secret: string, now = Date.now()): string {
-  const payload: SessionPayload = { uid, exp: now + SESSION_TTL_MS };
+export function createSessionToken(uid: string, view: SessionView, secret: string, now = Date.now()): string {
+  const payload: SessionPayload = { uid, view, exp: now + SESSION_TTL_MS };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${body}.${sign(body, secret)}`;
 }
@@ -50,6 +55,7 @@ export function verifySessionToken(
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SessionPayload;
     if (typeof payload.uid !== "string" || typeof payload.exp !== "number") return null;
+    if (payload.view !== "scholar" && payload.view !== "moderator") return null;
     if (payload.exp <= now) return null;
     return payload;
   } catch {

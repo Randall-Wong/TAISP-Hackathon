@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api-client";
-import { ROLE_LABELS, isReviewer, type Role } from "@/lib/roles";
+import { ROLE_LABELS, isReviewer, type Role, type SessionView } from "@/lib/roles";
+import { InviteBanner } from "./moderators";
 import type { YearOfStudy } from "@/data/types";
 
 export type CurrentUser = {
@@ -13,10 +14,15 @@ export type CurrentUser = {
   email: string;
   /** Null for staff who aren't scholars. */
   year: YearOfStudy | null;
+  /** The role that applies in this session ("scholar" in the scholar view). */
   role: Role;
+  /** The account's actual role. */
+  accountRole: Role;
+  /** Which sign-in page was used. */
+  view: SessionView;
 };
 
-type Badges = { unreadUpdates: number; pendingReviews: number };
+type Badges = { unreadUpdates: number; pendingReviews: number; pendingInvites: number };
 
 const UserContext = createContext<CurrentUser | null>(null);
 const BadgesContext = createContext<() => void>(() => {});
@@ -34,10 +40,9 @@ export function useRefreshBadges() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
-  const [badges, setBadges] = useState<Badges>({ unreadUpdates: 0, pendingReviews: 0 });
+  const [badges, setBadges] = useState<Badges>({ unreadUpdates: 0, pendingReviews: 0, pendingInvites: 0 });
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
-  const router = useRouter();
 
   useEffect(() => {
     api<{ user: CurrentUser }>("/api/auth/me")
@@ -54,12 +59,30 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Refresh counts on every page change.
   useEffect(refreshBadges, [pathname, refreshBadges]);
 
-  async function signOut() {
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    router.replace("/login");
-  }
+  /**
+   * Signs out and goes to a sign-in page (the current view's by default).
+   * Uses a full page load rather than client navigation, because Next keeps
+   * visited pages' state in the tab: the old sign-in form would come back stuck
+   * on "Signing in…", and the previous user's pages would stay in memory.
+   */
+  const signOut = useCallback(
+    async (to?: SessionView) => {
+      await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+      window.location.replace((to ?? user?.view) === "moderator" ? "/login/moderator" : "/login");
+    },
+    [user?.view],
+  );
 
   const reviewer = user ? isReviewer(user.role) : false;
+  const moderatorView = user?.view === "moderator";
+  // Accounts that can use both sign-in pages get a shortcut to the other one.
+  const switchTo: SessionView | null = !user
+    ? null
+    : user.view === "scholar" && isReviewer(user.accountRole)
+      ? "moderator"
+      : user.view === "moderator" && user.year !== null
+        ? "scholar"
+        : null;
   const nav: { href: string; label: string; count?: number }[] = [
     { href: "/", label: "Guide" },
     { href: "/ask", label: "Ask TAISP Bot" },
@@ -69,29 +92,24 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(reviewer
       ? [
           { href: "/review", label: "Review", count: badges.pendingReviews },
+          { href: "/moderators", label: "Moderators" },
           { href: "/admin/audit", label: "Audit log" },
         ]
       : []),
   ];
 
   const roleLine = user ? [user.year ? `Year ${user.year}` : null, user.role !== "scholar" ? ROLE_LABELS[user.role] : null].filter(Boolean).join(" · ") : "";
+  const switchLabel = switchTo === "moderator" ? "Switch to moderator view" : "Switch to scholar view";
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="bg-taisp-blue text-white shadow-md">
+      <header className={`${moderatorView ? "bg-slate-900" : "bg-taisp-blue"} text-white shadow-md`}>
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
           <Link href="/" className="flex shrink-0 items-center gap-2 font-extrabold tracking-tight">
             <span className="rounded bg-taisp-gold px-2 py-0.5 text-taisp-blue-dark">TAISP</span>
             <span className="hidden sm:inline">Interactive Guide</span>
+            {moderatorView && <span className="rounded border border-taisp-gold px-1.5 py-0.5 text-xs font-semibold text-taisp-gold">Moderator view</span>}
           </Link>
-
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
-            {nav.map((item) => (
-              <NavLink key={item.href} href={item.href} active={pathname === item.href} count={item.count}>
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
 
           <div className="hidden shrink-0 items-center gap-3 lg:flex">
             {user && (
@@ -100,7 +118,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="block text-xs text-white/70">{roleLine}</span>
               </span>
             )}
-            <button onClick={signOut} className="rounded-md border border-white/40 px-3 py-1.5 text-sm hover:bg-white/10">
+            {switchTo && (
+              <button
+                onClick={() => signOut(switchTo)}
+                className="rounded-md border border-taisp-gold/70 px-3 py-1.5 text-sm font-semibold text-taisp-gold hover:bg-white/10"
+                title="Signs you out first"
+              >
+                {switchLabel}
+              </button>
+            )}
+            <button onClick={() => signOut()} className="rounded-md border border-white/40 px-3 py-1.5 text-sm hover:bg-white/10">
               Sign out
             </button>
           </div>
@@ -111,11 +138,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-expanded={menuOpen}
           >
             Menu
-            {badges.unreadUpdates + badges.pendingReviews > 0 && (
+            {badges.unreadUpdates + badges.pendingReviews + badges.pendingInvites > 0 && (
               <span className="absolute -right-1.5 -top-1.5 h-3 w-3 rounded-full bg-taisp-gold" aria-label="New items" />
             )}
           </button>
         </div>
+
+        {/* Desktop nav on its own row, so it never pushes the account buttons off the bar. */}
+        <nav className="mx-auto hidden max-w-6xl flex-wrap items-center gap-1 px-4 pb-2 lg:flex" aria-label="Main">
+          {nav.map((item) => (
+            <NavLink key={item.href} href={item.href} active={pathname === item.href} count={item.count}>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
 
         {menuOpen && (
           <nav className="border-t border-white/20 px-4 pb-3 lg:hidden" aria-label="Main">
@@ -130,12 +166,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <CountBadge count={item.count} />
               </Link>
             ))}
-            <button onClick={signOut} className="mt-1 block w-full rounded px-2 py-2 text-left">
+            {switchTo && (
+              <button onClick={() => signOut(switchTo)} className="block w-full rounded px-2 py-2 text-left">
+                {switchLabel}
+              </button>
+            )}
+            <button onClick={() => signOut()} className="block w-full rounded px-2 py-2 text-left">
               Sign out{user ? ` (${user.name})` : ""}
             </button>
           </nav>
         )}
       </header>
+
+      {user && <InviteBanner pending={badges.pendingInvites} view={user.view} onChange={refreshBadges} onSwitchToModerator={() => signOut("moderator")} />}
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         {user ? (

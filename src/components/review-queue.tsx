@@ -28,6 +28,7 @@ type ReviewItem = {
   changes: FieldChange[];
   stale: boolean;
   missing: boolean;
+  ownSubmission: boolean;
 };
 
 const dateFormat = new Intl.DateTimeFormat("en-SG", { dateStyle: "medium", timeStyle: "short" });
@@ -70,7 +71,7 @@ export function ReviewQueue() {
         <h1 className="text-2xl font-extrabold text-taisp-blue">Review contributions</h1>
         <p className="text-sm text-slate-600">
           Approved changes go live for everyone and appear in Updates without the contributor&apos;s name. Contributor identities are for review and abuse
-          prevention only.
+          prevention only. You can&apos;t review your own contributions.
         </p>
       </div>
 
@@ -166,7 +167,11 @@ function ReviewCard({ item, onDone }: { item: ReviewItem; onDone: () => void }) 
         <DiffView changes={item.changes} isNew={item.action === "add"} />
       </div>
 
-      {item.status === "pending" ? (
+      {item.status === "pending" && item.ownSubmission ? (
+        <p className="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
+          You submitted this, so you can&apos;t approve or reject it. Another moderator or the TAISP Office has to review it.
+        </p>
+      ) : item.status === "pending" ? (
         <div className="mt-4 space-y-2">
           <label htmlFor={`note-${item.id}`} className="block text-sm font-semibold">
             Note to contributor <span className="font-normal text-slate-500">(optional, shown to them)</span>

@@ -6,7 +6,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         <h1 className="mb-2 text-center text-4xl font-black tracking-tight text-taisp-gold">WELCOME TO TAISP</h1>
         <p className="mb-6 text-center text-white/80">Your interactive guide, from freshie to final year.</p>
-        <LoginForm />
+        <LoginForm view="scholar" />
       </div>
     </main>
   );

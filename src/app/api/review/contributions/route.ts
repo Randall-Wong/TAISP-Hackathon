@@ -8,5 +8,5 @@ export async function GET(request: NextRequest) {
   const user = getUserFromRequest(request);
   if (!user) return unauthorized();
   if (!isReviewer(user.role)) return forbidden();
-  return NextResponse.json({ contributions: listContributionsForReview() });
+  return NextResponse.json({ contributions: listContributionsForReview(user.id) });
 }
