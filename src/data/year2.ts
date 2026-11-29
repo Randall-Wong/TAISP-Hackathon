@@ -1,4 +1,5 @@
-import type { CustomSection, ModuleInfo, YearContent } from "./types";
+import type { CustomSection, Link, ModuleInfo, YearContent } from "./types";
+import type { TAISP_MAJORS, Year1ModuleDetails as ModuleDetails } from "./year1";
 
 // Seed content for Year 2. Sections use the contributed-section shape so they
 // can be edited through Contribute like any other section.
@@ -61,80 +62,247 @@ const ureca: CustomSection = {
   ],
 };
 
-// Source: NTUMods module pages (ntumods.com/mods/<code>, read 29 Nov 2026).
-// Class times are for AY2026/27; check the official timetable each semester.
+// Year 2 modules follow the AY2025-26 TAISP curricula (CSC, DSAI, AISC: the
+// cohort in Year 2 during AY2026/27). Summaries and links come from NTUMods.
+const m = (id: string, code: string, name: string, summary: string): ModuleInfo => ({
+  id,
+  code,
+  name,
+  summary,
+  tools: [],
+  prep: [],
+  needsVerification: false,
+});
+
 const modules: ModuleInfo[] = [
-  {
-    id: "sc2301",
-    code: "SC2301",
-    name: "Algorithm Design & Analysis",
-    summary:
-      "Complexity analysis of recursive algorithms, and designing algorithms for sorting, shortest paths, minimum spanning trees, matrix-chain multiplication, longest common subsequence and string matching. Also covers P vs NP and greedy heuristics for NP-complete problems.",
-    tools: [],
-    prep: [
-      "3 AU, Core. Prerequisite: SC1303 (Turing AI Scholars only)",
-      "TAISP class (AY26/27): Wednesday 1:30–4:20pm, TAISP Space (index 10418)",
-      "Mutually exclusive with SC2001 and CT2006",
-    ],
-    needsVerification: false,
-    semester: 1,
-    assessment: [
-      { component: "Midterm quiz", weight: 32.5 },
-      { component: "Final quiz", weight: 62.5 },
-      { component: "Seminar attendance", weight: 5 },
-    ],
-  },
-  {
-    id: "sc2302",
-    code: "SC2302",
-    name: "Object Oriented Design & Programming",
-    summary:
-      "Builds an object-oriented mindset: encapsulation, separating design from implementation, inheritance and polymorphism, UML diagrams and design principles for reuse, illustrated in Java.",
-    tools: ["Java", "IntelliJ IDEA"],
-    prep: [
-      "3 AU, Core. Prerequisite: SC1303 (Turing AI Scholars only)",
-      "AY26/27 classes (index 10419): lecture Tuesday 2:30–4:20pm; TAISP tutorial Wednesday 10:30–11:20am (teaching weeks 2–13)",
-      "Mutually exclusive with SC2002 and CT2003",
-    ],
-    needsVerification: false,
-    semester: 1,
-  },
-  {
-    id: "sc2006",
-    code: "SC2006",
-    name: "Software Engineering",
-    summary:
-      "The software engineering process end to end: requirements and specifications, design and construction, testing and integration, maintenance, project management, quality, dependability and security.",
-    tools: [],
-    prep: [
-      "3 AU, Core. Listed with SC2002 as a corequisite",
-      "TAISP groups (AY26/27): index 10257 (TAIS1) or 10258 (TAIS2). Tutorial Thursday 10:30–11:20am (weeks 2–13); lab Monday 12:30–2:20pm (odd weeks)",
-      "Mutually exclusive with CE2006, CZ2006 and IE4001",
-    ],
-    needsVerification: false,
-    semester: 1,
-    assessment: [
-      { component: "Project", weight: 45 },
-      { component: "Final exam", weight: 50 },
-      { component: "Tutorial attendance", weight: 5 },
-    ],
-  },
-  {
-    id: "sc2207",
-    code: "SC2207",
-    name: "Introduction to Databases",
-    summary:
-      "Designing relational databases and using relational database management systems (RDBMS), the systems behind most websites, banking and telecoms software.",
-    tools: [],
-    prep: [
-      "3 AU, Core. Listed prerequisites: SC2001 (corequisite), MH1403, IE2108",
-      "TAISP groups (AY26/27): index 10324 (TAIS1) or 10325 (TAIS2). Tutorial Thursday 9:30–10:20am; lab Thursday 10:30am–12:20pm (TAIS1 odd weeks, TAIS2 even weeks)",
-      "AY26/27 exam: 29 April 2027, 5–7pm",
-    ],
-    needsVerification: false,
-    semester: 2,
-  },
+  m("sc2005", "SC2005", "Operating Systems", "Learn the core concepts of modern operating systems and how their main components are designed and implemented."),
+  m("sc2006", "SC2006", "Software Engineering", "Work through the software engineering process, from requirements and design to testing, maintenance, project management and quality."),
+  m("sc2301", "SC2301", "Algorithm Design & Analysis", "Design and analyse algorithms for sorting, shortest paths, spanning trees, dynamic programming and string matching, and meet P vs NP."),
+  m("sc2302", "SC2302", "Object Oriented Design & Programming", "Build an object-oriented mindset: encapsulation, inheritance, polymorphism, UML and design principles for reuse, illustrated in Java."),
+  m("sc2300", "SC2300", "Machine Learning", "A mathematically rigorous foundation in machine learning for TAISP students, focusing on core principles rather than only deep learning."),
+  m("ethical-ai", "SCxxxx", "Ethical AI", "AISC core module on the ethics of artificial intelligence."),
+  m("mh2802", "MH2802", "Linear Algebra for Scientists", "Extend your linear algebra and vector space skills for upper-level computing and physical science courses."),
+  m("sc5403", "SC5403", "Master Class 3 (Formal Methods and Artificial Intelligence)", "TAISP masterclass on formal methods and how they connect with artificial intelligence."),
+  m("cc0006", "CC0006", "Sustainability: Society, Economy & Environment", "Analyse sustainability challenges from social, economic and environmental perspectives, and propose solutions for Singapore and the world."),
+  m("cc0007", "CC0007", "Science & Technology for Humanity", "Explore ageing societies and artificial intelligence through several disciplinary lenses, as an informed citizen and ethical innovator."),
+  m("ml0004", "ML0004", "Career Design and Workplace Readiness in a Dynamic World", "Assess your strengths, practise résumé writing and interviews, and use the feedback to build a career plan."),
+  m("sc5915", "SC5915", "URECA", "A year-long undergraduate research project with a faculty supervisor. See the URECA section for deadlines and CCDS supervisors."),
+  m("sc2207", "SC2207", "Introduction to Databases", "Design relational databases and use relational database management systems, the technology behind most websites and business systems."),
+  m("sc2008", "SC2008", "Computer Network", "Learn how LANs, WANs and the Internet work through their concepts and protocols, with socket programming labs and an introduction to cloud computing."),
+  m("sc2320", "SC2320", "Data Analytics & Mining", "Turn large datasets into insight with scalable clustering, classification, pattern mining, graph analytics and tools such as Apache Spark."),
+  m("mh3500", "MH3500", "Statistics II", "Study parameter estimation and hypothesis testing from a mathematically rigorous perspective."),
+  m("mh2510", "MH2510", "Statistics I", "Practical statistical methods and data analysis skills for science students."),
+  m("ai-for-society", "SCxxxx", "AI for Society", "AISC core module on the role and impact of AI in society."),
+  m("hw0218", "HW0218", "Communication Across the Sciences", "Practise reading and citing scientific sources, writing proposals, and presenting scientific ideas to academic and public audiences."),
+  m("nh0001", "NH0001", "Tech-for-Good Service Learning", "Partner with a social service agency and use design thinking and project management to prototype technology-enabled solutions. Graded pass/fail."),
+  m("sc5404", "SC5404", "Master Class 4 (Introduction to Program Synthesis)", "TAISP masterclass introducing program synthesis."),
 ];
+
+// Type-only import keeps this file loadable by the Node test runner.
+const ALL_MAJORS: typeof TAISP_MAJORS = ["CSC", "DSAI", "AISC"];
+
+const ntumods = (code: string, semester: 1 | 2, label: string): Link => ({
+  label: `${label} on NTUMods`,
+  href: `https://ntumods.com/mods/${code}/2026/${semester}`,
+});
+const NO_CODE_NOTE = "The study plan doesn't list a course code for this module yet.";
+
+const SC2301_ASSESSMENT: ModuleDetails["assessment"] = {
+  components: [
+    { name: "Midterm quiz", weight: 32.5 },
+    { name: "Final quiz", weight: 62.5 },
+    { name: "Seminar attendance", weight: 5 },
+  ],
+};
+
+const semester1ModuleDetails: Partial<Record<string, ModuleDetails>> = {
+  sc2005: {
+    majors: ["CSC"],
+    academicUnits: 3,
+    courseType: "Core",
+    prerequisite: "SC1006 and SC1007",
+    links: [ntumods("SC2005", 1, "Operating Systems")],
+  },
+  sc2006: {
+    majors: ["CSC", "DSAI"],
+    academicUnits: 3,
+    courseType: "Core",
+    corequisite: "SC2302 Object Oriented Design & Programming",
+    assessment: {
+      components: [
+        { name: "Project", weight: 45 },
+        { name: "Final exam", weight: 50 },
+        { name: "Tutorial attendance", weight: 5 },
+      ],
+    },
+    links: [ntumods("SC2006", 1, "Software Engineering")],
+  },
+  sc2301: {
+    majors: ALL_MAJORS,
+    academicUnits: 3,
+    courseType: "T-Core",
+    prerequisite: "SC1303",
+    assessment: SC2301_ASSESSMENT,
+    links: [ntumods("SC2301", 1, "Algorithm Design & Analysis")],
+  },
+  sc2302: {
+    majors: ALL_MAJORS,
+    academicUnits: 3,
+    courseType: "T-Core",
+    prerequisite: "SC1303",
+    links: [ntumods("SC2302", 1, "Object Oriented Design & Programming")],
+  },
+  "ethical-ai": {
+    majors: ["AISC"],
+    academicUnits: 3,
+    courseType: "Core",
+    curriculumNote: NO_CODE_NOTE,
+    links: [],
+  },
+  mh2802: {
+    majors: ["AISC"],
+    academicUnits: 3,
+    courseType: "T-Core",
+    links: [ntumods("MH2802", 1, "Linear Algebra for Scientists")],
+  },
+  sc5403: {
+    majors: ["AISC"],
+    academicUnits: 2,
+    courseType: "BDE",
+    prerequisite: "SC2301 and MH1812",
+    curriculumNote: "CSC and DSAI take this masterclass in Year 3.",
+    links: [ntumods("SC5403", 1, "SC5403")],
+  },
+  cc0006: {
+    majors: ["DSAI", "AISC"],
+    academicUnits: 3,
+    courseType: "C-Core",
+    links: [ntumods("CC0006", 1, "CC0006")],
+  },
+  cc0007: {
+    majors: ["CSC", "DSAI"],
+    academicUnits: 3,
+    courseType: "C-Core",
+    links: [ntumods("CC0007", 1, "CC0007")],
+  },
+  ml0004: {
+    majors: ["DSAI", "AISC"],
+    academicUnits: 2,
+    courseType: "C-Core",
+    curriculumNote: "CSC takes this module in Year 1 Semester 2.",
+    links: [ntumods("ML0004", 1, "ML0004")],
+  },
+  sc5915: {
+    majors: ALL_MAJORS,
+    academicUnits: 4,
+    courseType: "BDE",
+    curriculumTitle: "URECA (Part 1)",
+    curriculumNote: "Runs across both semesters. Part 1 is graded IP (in progress); the 4 AU are counted in Semester 2.",
+    links: [{ label: "URECA: Current Students", href: URECA_PAGE }],
+  },
+};
+
+const semester2ModuleDetails: Partial<Record<string, ModuleDetails>> = {
+  sc2207: {
+    majors: ["CSC", "DSAI"],
+    academicUnits: 3,
+    courseType: "Core",
+    corequisite: "SC2301 Algorithm Design & Analysis",
+    links: [ntumods("SC2207", 2, "Introduction to Databases")],
+  },
+  sc2008: {
+    majors: ["CSC"],
+    academicUnits: 3,
+    courseType: "Core",
+    prerequisite: "SC1305 and SC2500",
+    links: [ntumods("SC2008", 2, "Computer Network")],
+  },
+  sc2300: {
+    majors: ALL_MAJORS,
+    academicUnits: 3,
+    courseType: "T-Core",
+    prerequisite: "SC1315",
+    links: [ntumods("SC2300", 2, "Machine Learning")],
+  },
+  sc2320: {
+    majors: ["CSC", "DSAI"],
+    academicUnits: 3,
+    courseType: "T-Core",
+    prerequisite: "SC1315",
+    links: [ntumods("SC2320", 2, "Data Analytics & Mining")],
+  },
+  mh3500: {
+    majors: ["DSAI"],
+    academicUnits: 4,
+    courseType: "Core",
+    prerequisite: "MH1805",
+    corequisite: "MH2510 Statistics I",
+    curriculumTitle: "Statistics",
+    links: [ntumods("MH3500", 2, "Statistics II")],
+  },
+  mh2510: {
+    majors: ["DSAI"],
+    academicUnits: 4,
+    courseType: "Core",
+    prerequisite: "MH2500",
+    links: [ntumods("MH2510", 2, "Statistics I")],
+  },
+  "ai-for-society": {
+    majors: ["AISC"],
+    academicUnits: 3,
+    courseType: "Core",
+    curriculumNote: NO_CODE_NOTE,
+    links: [],
+  },
+  cc0006: {
+    majors: ["CSC"],
+    academicUnits: 3,
+    courseType: "C-Core",
+    links: [ntumods("CC0006", 2, "CC0006")],
+  },
+  cc0007: {
+    majors: ["AISC"],
+    academicUnits: 3,
+    courseType: "C-Core",
+    links: [ntumods("CC0007", 2, "CC0007")],
+  },
+  hw0218: {
+    majors: ["AISC"],
+    academicUnits: 2,
+    courseType: "Professional Series",
+    prerequisite: "SC1301",
+    links: [ntumods("HW0218", 2, "HW0218")],
+  },
+  nh0001: {
+    majors: ALL_MAJORS,
+    academicUnits: 3,
+    courseType: "CSL",
+    links: [ntumods("NH0001", 2, "NH0001")],
+  },
+  sc5404: {
+    majors: ALL_MAJORS,
+    academicUnits: 2,
+    courseType: "BDE",
+    prerequisite: "SC1303",
+    links: [ntumods("SC5404", 2, "SC5404")],
+  },
+  sc5915: {
+    majors: ALL_MAJORS,
+    academicUnits: 4,
+    courseType: "BDE",
+    curriculumTitle: "URECA (Part 2)",
+    curriculumNote: "Continues from Semester 1.",
+    links: [{ label: "URECA: Current Students", href: URECA_PAGE }],
+  },
+};
+
+export const YEAR2_SEMESTERS = ["y2s1", "y2s2"] as const;
+export type Year2Semester = (typeof YEAR2_SEMESTERS)[number];
+
+export const YEAR2_MODULE_DETAILS: Record<Year2Semester, Partial<Record<string, ModuleDetails>>> = {
+  y2s1: semester1ModuleDetails,
+  y2s2: semester2ModuleDetails,
+};
 
 export const YEAR2_CONTENT: YearContent = {
   checklist: [],

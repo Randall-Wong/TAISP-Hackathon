@@ -305,7 +305,7 @@ type TaispMajor = (typeof TAISP_MAJORS)[number];
 export type Year1ModuleDetails = {
   majors: readonly TaispMajor[];
   academicUnits: number;
-  courseType: "Core" | "T-Core" | "C-Core" | "BDE" | "Professional Series";
+  courseType: "Core" | "T-Core" | "C-Core" | "BDE" | "Professional Series" | "CSL";
   prerequisite?: string;
   corequisite?: string;
   curriculumTitle?: string;
