@@ -1,0 +1,318 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useCurrentUser } from "./app-shell";
+import { api } from "@/lib/api-client";
+import { YEARS, type ChecklistItem, type Faq, type YearGuide, type YearOfStudy } from "@/data/types";
+
+export function Dashboard() {
+  const user = useCurrentUser();
+  const [year, setYear] = useState<YearOfStudy>(user.year);
+  // Guides fetched so far, keyed by year, so switching tabs back is instant.
+  const [guides, setGuides] = useState<Partial<Record<YearOfStudy, YearGuide>>>({});
+  const [errors, setErrors] = useState<Partial<Record<YearOfStudy, string>>>({});
+  const guide = guides[year] ?? null;
+  const error = errors[year] ?? null;
+
+  useEffect(() => {
+    if (guides[year]) return;
+    api<{ guide: YearGuide }>(`/api/guide/${year}`)
+      .then((d) => setGuides((g) => ({ ...g, [year]: d.guide })))
+      .catch((e: Error) => setErrors((x) => ({ ...x, [year]: e.message })));
+  }, [year, guides]);
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl bg-gradient-to-r from-taisp-blue to-taisp-blue-dark p-6 text-white shadow">
+        <p className="text-sm text-white/70">Welcome back</p>
+        <h1 className="text-2xl font-extrabold sm:text-3xl">
+          Hi {user.name.split(" ")[0]}, let this be the <span className="text-taisp-gold">Turing point</span> of your life.
+        </h1>
+        <p className="mt-2 max-w-2xl text-white/80">
+          Pick your year for the essentials. Can&apos;t find something?{" "}
+          <Link href="/ask" className="font-semibold text-taisp-gold underline underline-offset-2">
+            Ask the TAISP Bot
+          </Link>
+          .
+        </p>
+      </section>
+
+      <div role="tablist" aria-label="Year of study" className="flex gap-2 overflow-x-auto">
+        {YEARS.map((y) => (
+          <button
+            key={y}
+            role="tab"
+            aria-selected={year === y}
+            onClick={() => setYear(y)}
+            className={`shrink-0 rounded-full px-5 py-2 text-sm font-semibold transition ${
+              year === y ? "bg-taisp-blue text-white shadow" : "bg-white text-taisp-blue ring-1 ring-slate-200 hover:ring-taisp-blue"
+            }`}
+          >
+            Year {y}
+            {y === user.year && <span className="ml-1.5 text-xs opacity-70">(you)</span>}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel">
+        {error && <p className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+        {!guide && !error && <p className="text-slate-500">Loading Year {year}…</p>}
+        {guide && !guide.available && <ComingSoon year={guide.year} />}
+        {guide && guide.available && <YearContent guide={guide} userId={user.id} />}
+      </div>
+    </div>
+  );
+}
+
+function ComingSoon({ year }: { year: YearOfStudy }) {
+  return (
+    <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center">
+      <h2 className="text-xl font-bold">Year {year} guide coming soon</h2>
+      <p className="mt-2 text-slate-600">
+        Seniors are still writing this section. In the meantime, ask a question and the community can help.
+      </p>
+      <Link href="/ask" className="mt-4 inline-block rounded-lg bg-taisp-blue px-4 py-2 font-semibold text-white">
+        Ask the TAISP Bot
+      </Link>
+    </div>
+  );
+}
+
+type AvailableGuide = Extract<YearGuide, { available: true }>;
+
+function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string }) {
+  const sections = [
+    { id: "checklist", label: "Checklist" },
+    { id: "modules", label: "Semester 1 modules" },
+    { id: "tips", label: "Senior tips" },
+    { id: "faqs", label: "FAQs" },
+    { id: "resources", label: "Courses & reading" },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <nav aria-label="Sections" className="flex flex-wrap gap-2 text-sm">
+        {sections.map((s) => (
+          <a key={s.id} href={`#${s.id}`} className="rounded-md bg-taisp-gold-soft px-3 py-1 font-medium text-taisp-blue-dark hover:bg-taisp-gold/40">
+            {s.label}
+          </a>
+        ))}
+      </nav>
+
+      <Checklist key={`${guide.year}:${userId}`} items={guide.checklist} storageKey={`taisp:checklist:y${guide.year}:${userId}`} />
+      <Modules guide={guide} />
+      <Tips guide={guide} />
+      <Faqs faqs={guide.faqs} />
+      <Resources guide={guide} />
+    </div>
+  );
+}
+
+function SectionCard({ id, title, subtitle, children }: { id: string; title: string; subtitle?: string; children: React.ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-6 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
+      <h2 className="text-xl font-extrabold text-taisp-blue">{title}</h2>
+      {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+function Checklist({ items, storageKey }: { items: ChecklistItem[]; storageKey: string }) {
+  // Progress is saved in this browser only (mock: no backend storage yet).
+  // This component only renders client-side (after the user loads), so
+  // reading localStorage in the initializer is safe.
+  const [done, setDone] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return new Set(saved ? (JSON.parse(saved) as string[]) : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  function toggle(id: string) {
+    setDone((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify([...next]));
+      } catch {}
+      return next;
+    });
+  }
+
+  const categories = [...new Set(items.map((i) => i.category))];
+  const pct = items.length ? Math.round((done.size / items.length) * 100) : 0;
+
+  return (
+    <SectionCard id="checklist" title="First weeks preparation checklist" subtitle="Tick things off as you go. Progress is saved on this device.">
+      <div className="mb-5">
+        <div className="mb-1 flex justify-between text-sm font-medium">
+          <span>
+            {done.size} of {items.length} done
+          </span>
+          <span>{pct}%</span>
+        </div>
+        <div className="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-taisp-gold transition-all" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        {categories.map((cat) => (
+          <div key={cat}>
+            <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">{cat}</h3>
+            <ul className="space-y-2">
+              {items
+                .filter((i) => i.category === cat)
+                .map((item) => {
+                  const checked = done.has(item.id);
+                  return (
+                    <li key={item.id}>
+                      <label className={`flex cursor-pointer gap-3 rounded-lg p-2.5 ring-1 transition ${checked ? "bg-slate-50 ring-slate-200" : "ring-slate-200 hover:ring-taisp-blue"}`}>
+                        <input type="checkbox" checked={checked} onChange={() => toggle(item.id)} className="mt-1 h-4 w-4 shrink-0 accent-taisp-blue" />
+                        <span>
+                          <span className={`block font-semibold ${checked ? "text-slate-400 line-through" : ""}`}>{item.title}</span>
+                          <span className="block text-sm text-slate-600">{item.detail}</span>
+                          {item.link && (
+                            <a href={item.link.href} target="_blank" rel="noreferrer" className="text-sm font-medium text-taisp-blue underline underline-offset-2">
+                              {item.link.label}
+                            </a>
+                          )}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </SectionCard>
+  );
+}
+
+function Modules({ guide }: { guide: AvailableGuide }) {
+  return (
+    <SectionCard id="modules" title="Semester 1 modules" subtitle="What seniors say about the modules mentioned in the welcome pack.">
+      {guide.modules.some((m) => m.needsVerification) && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Check your official timetable: these modules come from the welcome pack, and their semester placement hasn&apos;t been confirmed.
+        </p>
+      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        {guide.modules.map((m) => (
+          <article key={m.code} className="rounded-xl p-4 ring-1 ring-slate-200">
+            <p className="font-mono text-sm font-bold text-taisp-gold">{m.code}</p>
+            <h3 className="font-bold">{m.name}</h3>
+            <p className="mt-1 text-sm text-slate-600">{m.summary}</p>
+            {m.tools.length > 0 && (
+              <p className="mt-2 text-sm">
+                <span className="font-semibold">Tools:</span> {m.tools.join(", ")}
+              </p>
+            )}
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
+              {m.prep.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </SectionCard>
+  );
+}
+
+function Tips({ guide }: { guide: AvailableGuide }) {
+  return (
+    <SectionCard id="tips" title="Senior tips">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {guide.tips.map((t) => (
+          <figure key={t.id} className="rounded-xl border-l-4 border-taisp-gold bg-taisp-gold-soft/50 p-4">
+            <h3 className="font-bold text-taisp-blue-dark">{t.title}</h3>
+            <blockquote className="mt-1 text-sm text-slate-700">{t.body}</blockquote>
+            <figcaption className="mt-2 text-xs text-slate-500">{t.source}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </SectionCard>
+  );
+}
+
+function Faqs({ faqs }: { faqs: Faq[] }) {
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return faqs;
+    return faqs.filter((f) => `${f.question} ${f.answer} ${f.keywords.join(" ")}`.toLowerCase().includes(q));
+  }, [faqs, query]);
+
+  return (
+    <SectionCard id="faqs" title="FAQs">
+      <input
+        type="search"
+        placeholder="Search FAQs…"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-taisp-blue focus:outline-none focus:ring-2 focus:ring-taisp-blue/20"
+      />
+      {filtered.length === 0 ? (
+        <p className="text-sm text-slate-600">
+          No FAQ matches that.{" "}
+          <Link href="/ask" className="font-semibold text-taisp-blue underline">
+            Ask the TAISP Bot
+          </Link>
+          .
+        </p>
+      ) : (
+        <div className="divide-y divide-slate-200 rounded-xl ring-1 ring-slate-200">
+          {filtered.map((f) => (
+            <FaqItem key={f.id} faq={f} />
+          ))}
+        </div>
+      )}
+    </SectionCard>
+  );
+}
+
+export function FaqItem({ faq, defaultOpen = false }: { faq: Faq; defaultOpen?: boolean }) {
+  return (
+    <details className="group p-4" open={defaultOpen}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+        {faq.question}
+        <span className="text-taisp-blue transition group-open:rotate-45" aria-hidden>
+          +
+        </span>
+      </summary>
+      <p className="mt-2 text-sm leading-relaxed text-slate-700">{faq.answer}</p>
+      {faq.link && (
+        <a href={faq.link.href} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-medium text-taisp-blue underline underline-offset-2">
+          {faq.link.label}
+        </a>
+      )}
+    </details>
+  );
+}
+
+function Resources({ guide }: { guide: AvailableGuide }) {
+  return (
+    <SectionCard id="resources" title="Recommended courses & reading">
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {guide.resources.map((r) => (
+          <li key={r.id} className="rounded-xl p-4 ring-1 ring-slate-200">
+            <h3 className="font-bold">{r.title}</h3>
+            <p className="text-sm text-slate-600">{r.description}</p>
+            {r.link && (
+              <a href={r.link.href} target="_blank" rel="noreferrer" className="text-sm font-medium text-taisp-blue underline underline-offset-2">
+                {r.link.label}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
+  );
+}

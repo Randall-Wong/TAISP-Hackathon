@@ -5,7 +5,12 @@ Shared task board. Claim a task (add your name) before starting it.
 ## In progress
 
 ## Up next
+- Year 2, 3 and 4 guide content
+- Real database for users, community posts and audit log (see HANDOFF.md)
+- NTU SSO sign-in instead of demo passwords
+- Confirm Semester 1 module list
 
 ## Requests
 
 ## Done
+- Year 1 dashboard, sign-in, TAISP Bot, community board, audit log with mock data (Randall, `feat/taisp-guide-mvp`)
