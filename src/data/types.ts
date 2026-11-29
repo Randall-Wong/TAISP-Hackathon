@@ -45,7 +45,11 @@ export type ModuleInfo = {
   needsVerification: boolean;
   /** Semester the module is taken in. When set, modules are grouped by semester. */
   semester?: 1 | 2;
+  /** Graded components, shown as a table. Weights are percentages. */
+  assessment?: AssessmentComponent[];
 };
+
+export type AssessmentComponent = { component: string; weight: number };
 
 export type Resource = {
   id: string;

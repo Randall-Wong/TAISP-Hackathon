@@ -337,6 +337,25 @@ function Modules({ id, title, modules }: { id: string; title: string; modules: M
                 <li key={p}>{p}</li>
               ))}
             </ul>
+            {m.assessment && m.assessment.length > 0 && (
+              <table className="mt-3 w-full text-sm">
+                <caption className="mb-1 text-left font-semibold">Assessment</caption>
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="py-1 font-semibold">Component</th>
+                    <th scope="col" className="py-1 text-right font-semibold">Weight</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.assessment.map((a) => (
+                    <tr key={a.component} className="border-b border-slate-100">
+                      <td className="py-1">{a.component}</td>
+                      <td className="py-1 text-right tabular-nums">{a.weight}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </article>
         ))}
       </div>

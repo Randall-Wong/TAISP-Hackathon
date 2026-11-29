@@ -24,11 +24,14 @@ and 2 as seeded).
 **Data shape change (additive):** `ModuleInfo` has an optional `semester`
 (1 or 2). When a year's modules have one, the dashboard shows a card per
 semester ("Modules for Sem N"); otherwise one card as before (Year 1 is
-unchanged). `/api/guide/[year]` includes the field when set.
+unchanged). `ModuleInfo` also has an optional `assessment` list
+(`{ component, weight }`, weight in %), shown as a table in the module card
+(SC2301 and SC2006 have one). `/api/guide/[year]` includes both fields when set.
 
 **Known limitations:**
-- Contribute has no semester field: editing a module keeps its semester, but
-  a module added through Contribute shows under "Other modules".
+- Contribute has no semester or assessment fields: editing a module keeps
+  them, but a module added through Contribute shows under "Other modules"
+  with no assessment table.
 - The CCDS directory is a static file imported by the dashboard, not part of
   the guide API, so it can't be edited through Contribute. Update it by
   re-parsing the faculty page.

@@ -41,8 +41,9 @@ test("item -> fields -> item keeps the item unchanged", () => {
   const mod = YEAR1_CONTENT.modules[0];
   assert.deepEqual(fromFields("modules", toFields("modules", mod), mod.id, 1, mod), mod);
 
-  // The semester isn't an editable field, so an edit must keep it.
-  const y2mod = YEAR2_CONTENT.modules.find((m) => m.semester === 2)!;
+  // The semester and assessment aren't editable fields, so an edit must keep them.
+  const y2mod = YEAR2_CONTENT.modules.find((m) => m.code === "SC2301")!;
+  assert.ok(y2mod.semester && y2mod.assessment);
   assert.deepEqual(fromFields("modules", { ...toFields("modules", y2mod), summary: "Changed" }, y2mod.id, 2, y2mod), { ...y2mod, summary: "Changed" });
 });
 

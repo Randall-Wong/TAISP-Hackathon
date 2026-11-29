@@ -78,6 +78,11 @@ const modules: ModuleInfo[] = [
     ],
     needsVerification: false,
     semester: 1,
+    assessment: [
+      { component: "Midterm quiz", weight: 32.5 },
+      { component: "Final quiz", weight: 62.5 },
+      { component: "Seminar attendance", weight: 5 },
+    ],
   },
   {
     id: "sc2302",
@@ -108,6 +113,11 @@ const modules: ModuleInfo[] = [
     ],
     needsVerification: false,
     semester: 1,
+    assessment: [
+      { component: "Project", weight: 45 },
+      { component: "Final exam", weight: 50 },
+      { component: "Tutorial attendance", weight: 5 },
+    ],
   },
   {
     id: "sc2207",
