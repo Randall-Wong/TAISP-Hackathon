@@ -1,5 +1,4 @@
-import { FAQS } from "./faqs";
-import type { ChecklistItem, ModuleInfo, Resource, SeniorTip, YearGuide } from "./types";
+import type { ChecklistItem, ModuleInfo, Resource, SeniorTip, YearContent } from "./types";
 
 // Source: TAISP Welcome Information Pack 2026 (TAISP Club Committee).
 // Mock content: replace with a backend/CMS once one exists.
@@ -124,6 +123,7 @@ const tips: SeniorTip[] = [
 
 const modules: ModuleInfo[] = [
   {
+    id: "sc1303",
     code: "SC1303",
     name: "Programming with Data Structures and Algorithms",
     summary: "Core programming module. Seniors found the rigour of CS50x good preparation for it.",
@@ -132,6 +132,7 @@ const modules: ModuleInfo[] = [
     needsVerification: true,
   },
   {
+    id: "sc1006",
     code: "SC1006",
     name: "Computer Architecture and Organisation",
     summary: "How machines work at a lower level. CS50x builds useful intuition for it.",
@@ -167,12 +168,11 @@ const resources: Resource[] = [
   },
 ];
 
-export const YEAR1_GUIDE: YearGuide = {
-  year: 1,
-  available: true,
+// Seed content for Year 1. FAQs live in ./faqs.ts.
+export const YEAR1_CONTENT: YearContent = {
   checklist,
-  faqs: FAQS.filter((f) => f.years.includes(1)),
   tips,
   modules,
   resources,
+  customSections: [],
 };

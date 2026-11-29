@@ -29,7 +29,8 @@ Open http://localhost:3000 and sign in with a demo account
 | jordan.lim@e.ntu.edu.sg | 1 | Scholar |
 | sam.wee@e.ntu.edu.sg | 2 | Scholar |
 | priya.raman@e.ntu.edu.sg | 3 | Scholar |
-| taisp.committee@e.ntu.edu.sg | 4 | Moderator (can see the audit log) |
+| taisp.committee@e.ntu.edu.sg | 4 | Moderator (reviews contributions, sees the audit log) |
+| taisp.office@ntu.edu.sg | – | TAISP Office (reviews contributions, sees the audit log) |
 
 On Windows PowerShell, if `npm`/`vercel` scripts are blocked, use `npm.cmd` / `vercel.cmd`.
 
@@ -52,24 +53,29 @@ On Windows PowerShell, if `npm`/`vercel` scripts are blocked, use `npm.cmd` / `v
 ## Features
 
 - **Sign-in:** NTU email (`@e.ntu.edu.sg` / `@ntu.edu.sg`) and password, checked against the mock user database. Sessions are signed, HttpOnly cookies.
-- **Dashboard:** Year 1–4 tabs. Year 1 has a preparation checklist (progress saved in the browser), Semester 1 module notes, senior tips, searchable FAQs, and recommended courses and reading. Years 2–4 show "coming soon".
+- **Dashboard:** Year 1–4 tabs. Year 1 has a preparation checklist (progress saved in the browser), Semester 1 module notes, senior tips, searchable FAQs, recommended courses and reading, plus any sections added through Contribute. Years 2–4 show "coming soon" until a contribution for that year is approved.
 - **TAISP Bot** (`/ask`): pick your year and ask a question. Keyword matches against the FAQs are suggested; if none match (or they didn't help), the question is posted anonymously to the community board.
 - **Community board** (`/community`): anonymous questions and answers, filterable by year.
-- **Audit log** (`/admin/audit`, moderators only): records who asked and answered each post, so abuse can be traced.
+- **Contribute** (`/contribute`): add information to a section (or create a new section), or change an existing item. Changes go to reviewers first; contributors can track the status of their submissions.
+- **Review** (`/review`, moderators and TAISP Office): pending contributions with the submitter's identity and a before/after comparison against the live guide. Approving publishes the change.
+- **Updates** (`/updates`): every approved change, showing what changed and where, without the contributor's name. Unread updates show as a count on the nav tab.
+- **Audit log** (`/admin/audit`, moderators and TAISP Office): records who asked, answered, contributed and reviewed what, so abuse can be traced.
 
 ## Project structure
 
 ```
 src/
   app/
-    (app)/            signed-in pages: / (dashboard), /ask, /community, /admin/audit
+    (app)/            signed-in pages: / (dashboard), /ask, /community, /contribute,
+                      /updates, /review, /admin/audit
     login/            sign-in page
     api/              mock backend (route handlers)
   components/         client UI components
   data/               content and mock data (FAQs, Year 1 guide, demo users)
-  lib/                session tokens, FAQ matcher, mock database, auth helpers
+  lib/                session tokens, FAQ matcher, content schema (editable fields,
+                      validation, diffs), mock database, auth and role helpers
   proxy.ts            redirects signed-out visitors to /login
-tests/                unit tests for the FAQ matcher and session tokens
+tests/                unit tests for the FAQ matcher, session tokens and content schema
 ```
 
 ## API (mock)
@@ -81,8 +87,16 @@ All routes except login/logout need a session cookie.
 | POST | `/api/auth/login` | `{ email, password }` → sets session cookie |
 | POST | `/api/auth/logout` | Clears session cookie |
 | GET | `/api/auth/me` | Current user |
-| GET | `/api/guide/[year]` | Guide content for a year (`available: false` for Years 2–4) |
+| GET | `/api/guide/[year]` | Guide content for a year (`available: false` until a year has content) |
 | POST | `/api/chat` | `{ year, question, postToCommunity? }` → `faq_matches` or `posted_to_community` |
 | GET | `/api/community/questions` | Anonymous board (no user ids) |
 | POST | `/api/community/questions/[id]/answers` | `{ text }` → anonymous answer |
-| GET | `/api/admin/audit-log` | Moderators only: who posted what |
+| GET | `/api/contributions/sections?year=` | Sections and items of a year as editable fields |
+| GET | `/api/contributions` | Your own submissions and their status |
+| POST | `/api/contributions` | `{ action: "add" | "edit", year, sectionId | newSectionHeading, itemId?, fields, note? }` |
+| GET | `/api/review/contributions` | Reviewers only: all contributions, with submitter and diff |
+| POST | `/api/review/contributions/[id]` | Reviewers only: `{ decision: "approve" | "reject", note? }` |
+| GET | `/api/updates` | Approved changes (no identities), with `unread` flags |
+| POST | `/api/updates/seen` | Marks updates as read |
+| GET | `/api/badges` | Nav counts: unread updates, pending reviews |
+| GET | `/api/admin/audit-log` | Reviewers only: who did what |

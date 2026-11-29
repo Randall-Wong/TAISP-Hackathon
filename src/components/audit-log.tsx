@@ -3,15 +3,24 @@
 import { useEffect, useState } from "react";
 import { useCurrentUser } from "./app-shell";
 import { api } from "@/lib/api-client";
+import { isReviewer } from "@/lib/roles";
 
 type Entry = {
   id: string;
-  action: "question.create" | "answer.create";
+  action: keyof typeof ACTIONS;
   userId: string;
   userEmail: string;
   targetId: string;
   excerpt: string;
   createdAt: string;
+};
+
+const ACTIONS = {
+  "question.create": { label: "Asked", style: "bg-blue-50 text-taisp-blue" },
+  "answer.create": { label: "Answered", style: "bg-taisp-gold-soft text-taisp-blue-dark" },
+  "contribution.submit": { label: "Contributed", style: "bg-violet-50 text-violet-800" },
+  "contribution.approve": { label: "Approved", style: "bg-emerald-100 text-emerald-800" },
+  "contribution.reject": { label: "Rejected", style: "bg-red-100 text-red-800" },
 };
 
 const dateFormat = new Intl.DateTimeFormat("en-SG", { dateStyle: "medium", timeStyle: "short" });
@@ -22,21 +31,21 @@ export function AuditLog() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user.role !== "moderator") return;
+    if (!isReviewer(user.role)) return;
     api<{ entries: Entry[] }>("/api/admin/audit-log")
       .then((d) => setEntries(d.entries))
       .catch((e: Error) => setError(e.message));
   }, [user.role]);
 
-  if (user.role !== "moderator") {
-    return <p className="rounded-lg bg-white p-6 text-slate-600 ring-1 ring-slate-200">Only moderators can view the audit log.</p>;
+  if (!isReviewer(user.role)) {
+    return <p className="rounded-lg bg-white p-6 text-slate-600 ring-1 ring-slate-200">Only moderators and the TAISP Office can view the audit log.</p>;
   }
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-extrabold text-taisp-blue">Community audit log</h1>
-        <p className="text-sm text-slate-600">Who asked and answered each anonymous post. Use only to investigate abuse.</p>
+        <h1 className="text-2xl font-extrabold text-taisp-blue">Audit log</h1>
+        <p className="text-sm text-slate-600">Who asked, answered, contributed and reviewed what. Use only to investigate abuse.</p>
       </div>
       {error && <p className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
       {!entries && !error && <p className="text-slate-500">Loading…</p>}
@@ -56,9 +65,7 @@ export function AuditLog() {
                 <tr key={e.id}>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-500">{dateFormat.format(new Date(e.createdAt))}</td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${e.action === "question.create" ? "bg-blue-50 text-taisp-blue" : "bg-taisp-gold-soft text-taisp-blue-dark"}`}>
-                      {e.action === "question.create" ? "Asked" : "Answered"}
-                    </span>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${ACTIONS[e.action]?.style ?? "bg-slate-100"}`}>{ACTIONS[e.action]?.label ?? e.action}</span>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
                     <span className="block">{e.userEmail}</span>

@@ -1,14 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { badRequest, getUserFromRequest, parseYear, unauthorized } from "@/lib/auth";
-import { YEAR1_GUIDE } from "@/data/year1";
-import type { YearGuide } from "@/data/types";
+import { getGuide } from "@/lib/mock-db";
 
-// MOCK: serves static content. Years 2-4 are not written yet.
+// MOCK: content comes from the in-memory store (seeded from src/data, then
+// changed by approved contributions). Years 2-4 stay "coming soon" until
+// something is approved for them.
 export async function GET(request: NextRequest, { params }: { params: Promise<{ year: string }> }) {
   if (!getUserFromRequest(request)) return unauthorized();
   const year = parseYear((await params).year);
   if (!year) return badRequest("Year must be 1, 2, 3 or 4.");
-
-  const guide: YearGuide = year === 1 ? YEAR1_GUIDE : { year, available: false };
-  return NextResponse.json({ guide });
+  return NextResponse.json({ guide: getGuide(year) });
 }

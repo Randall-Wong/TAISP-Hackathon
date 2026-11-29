@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { badRequest, getUserFromRequest, parseYear, readJson, unauthorized } from "@/lib/auth";
-import { FAQS } from "@/data/faqs";
 import { matchFaqs } from "@/lib/faq-matcher";
-import { createQuestion } from "@/lib/mock-db";
+import { createQuestion, getFaqs } from "@/lib/mock-db";
 
 const MAX_QUESTION_LENGTH = 500;
 
@@ -21,7 +20,7 @@ export async function POST(request: NextRequest) {
   if (question.length > MAX_QUESTION_LENGTH) return badRequest(`Keep questions under ${MAX_QUESTION_LENGTH} characters.`);
 
   if (body?.postToCommunity !== true) {
-    const matches = matchFaqs(question, year, FAQS);
+    const matches = matchFaqs(question, year, getFaqs());
     if (matches.length > 0) {
       return NextResponse.json({ type: "faq_matches", matches: matches.map((m) => m.faq) });
     }

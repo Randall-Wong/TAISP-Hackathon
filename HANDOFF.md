@@ -2,6 +2,38 @@
 
 Record incomplete work and integration requirements here. Newest first.
 
+## 2026-11-29: Contribute, Review and Updates (branch `feat/taisp-guide-mvp`)
+
+**How it works:** guide content now lives in the mock database (seeded from
+`src/data/`), so approved contributions can change it. `src/lib/content-schema.ts`
+defines the editable fields for each section kind (checklist, FAQs, tips,
+modules, resources, contributed sections), validation (links must be http/https),
+conversion between items and form fields, and the field-by-field diff used in
+the Contribute preview, the Review queue and Updates.
+
+**Roles:** new `office` role (TAISP Office) alongside `moderator`; both are
+"reviewers" (`src/lib/roles.ts`) and can review contributions and see the
+audit log. Staff accounts can have no year of study (`year: null`).
+
+**Privacy:** reviewers see who submitted each change. `/api/updates` and the
+contributor's own `/api/contributions` view contain no submitter or reviewer
+identities. Every submit, approve and reject is in the audit log.
+
+**API change:** `/api/guide/[year]` now includes `customSections`, and Years 2–4
+switch to `available: true` once a change for that year is approved.
+
+**Known limitations:**
+- Same in-memory caveat as below, now worse: an approval on one Vercel
+  instance may not show on another until the data moves to a real database.
+- No deleting items or sections, and no renaming contributed sections.
+- Editing an FAQ changes it in every year it appears in (FAQs are shared).
+- If an item changes after a contribution is submitted, reviewers get a
+  warning and the comparison is against the current version; approving
+  overwrites it.
+
+**Vercel:** the project's Framework Preset was changed to Next.js in the
+Vercel dashboard (Settings → Build and Deployment). It isn't in the repo.
+
 ## 2026-11-29: Prototype app with mock data (branch `feat/taisp-guide-mvp`)
 
 **Decision:** Next.js 16 + Tailwind CSS 4, approved by Randall. Next 16 renames

@@ -20,7 +20,7 @@ let nextId = 1;
 
 export function ChatBot() {
   const user = useCurrentUser();
-  const [year, setYear] = useState<YearOfStudy>(user.year);
+  const [year, setYear] = useState<YearOfStudy>(user.year ?? 1);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Message[]>([

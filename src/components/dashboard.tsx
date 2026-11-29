@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from "./app-shell";
 import { api } from "@/lib/api-client";
-import { YEARS, type ChecklistItem, type Faq, type YearGuide, type YearOfStudy } from "@/data/types";
+import { YEARS, type ChecklistItem, type CustomSection, type Faq, type YearGuide, type YearOfStudy } from "@/data/types";
 
 export function Dashboard() {
   const user = useCurrentUser();
-  const [year, setYear] = useState<YearOfStudy>(user.year);
+  const [year, setYear] = useState<YearOfStudy>(user.year ?? 1);
   // Guides fetched so far, keyed by year, so switching tabs back is instant.
   const [guides, setGuides] = useState<Partial<Record<YearOfStudy, YearGuide>>>({});
   const [errors, setErrors] = useState<Partial<Record<YearOfStudy, string>>>({});
@@ -82,13 +82,23 @@ function ComingSoon({ year }: { year: YearOfStudy }) {
 type AvailableGuide = Extract<YearGuide, { available: true }>;
 
 function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string }) {
+  const firstYear = guide.year === 1;
+  const has = {
+    checklist: guide.checklist.length > 0,
+    modules: guide.modules.length > 0,
+    tips: guide.tips.length > 0,
+    faqs: guide.faqs.length > 0,
+    resources: guide.resources.length > 0,
+  };
+  // Empty built-in sections are hidden; contributed sections come last.
   const sections = [
-    { id: "checklist", label: "Checklist" },
-    { id: "modules", label: "Semester 1 modules" },
-    { id: "tips", label: "Senior tips" },
-    { id: "faqs", label: "FAQs" },
-    { id: "resources", label: "Courses & reading" },
-  ];
+    has.checklist && { id: "checklist", label: "Checklist" },
+    has.modules && { id: "modules", label: firstYear ? "Semester 1 modules" : "Modules" },
+    has.tips && { id: "tips", label: "Senior tips" },
+    has.faqs && { id: "faqs", label: "FAQs" },
+    has.resources && { id: "resources", label: "Courses & reading" },
+    ...guide.customSections.map((s) => ({ id: s.id, label: s.heading })),
+  ].filter((s): s is { id: string; label: string } => Boolean(s));
 
   return (
     <div className="space-y-8">
@@ -98,13 +108,26 @@ function YearContent({ guide, userId }: { guide: AvailableGuide; userId: string 
             {s.label}
           </a>
         ))}
+        <Link href="/contribute" className="rounded-md px-3 py-1 font-medium text-taisp-blue underline underline-offset-2">
+          Something missing or outdated? Contribute
+        </Link>
       </nav>
 
-      <Checklist key={`${guide.year}:${userId}`} items={guide.checklist} storageKey={`taisp:checklist:y${guide.year}:${userId}`} />
-      <Modules guide={guide} />
-      <Tips guide={guide} />
-      <Faqs faqs={guide.faqs} />
-      <Resources guide={guide} />
+      {has.checklist && (
+        <Checklist
+          key={`${guide.year}:${userId}`}
+          title={firstYear ? "First weeks preparation checklist" : "Preparation checklist"}
+          items={guide.checklist}
+          storageKey={`taisp:checklist:y${guide.year}:${userId}`}
+        />
+      )}
+      {has.modules && <Modules guide={guide} title={firstYear ? "Semester 1 modules" : "Modules"} />}
+      {has.tips && <Tips guide={guide} />}
+      {has.faqs && <Faqs faqs={guide.faqs} />}
+      {has.resources && <Resources guide={guide} />}
+      {guide.customSections.map((s) => (
+        <CustomSectionCard key={s.id} section={s} />
+      ))}
     </div>
   );
 }
@@ -119,7 +142,27 @@ function SectionCard({ id, title, subtitle, children }: { id: string; title: str
   );
 }
 
-function Checklist({ items, storageKey }: { items: ChecklistItem[]; storageKey: string }) {
+function CustomSectionCard({ section }: { section: CustomSection }) {
+  return (
+    <SectionCard id={section.id} title={section.heading} subtitle="Added by TAISP contributors.">
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {section.items.map((item) => (
+          <li key={item.id} className="rounded-xl p-4 ring-1 ring-slate-200">
+            <h3 className="font-bold">{item.title}</h3>
+            <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{item.body}</p>
+            {item.link && (
+              <a href={item.link.href} target="_blank" rel="noreferrer" className="text-sm font-medium text-taisp-blue underline underline-offset-2">
+                {item.link.label}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
+  );
+}
+
+function Checklist({ title, items, storageKey }: { title: string; items: ChecklistItem[]; storageKey: string }) {
   // Progress is saved in this browser only (mock: no backend storage yet).
   // This component only renders client-side (after the user loads), so
   // reading localStorage in the initializer is safe.
@@ -148,7 +191,7 @@ function Checklist({ items, storageKey }: { items: ChecklistItem[]; storageKey: 
   const pct = items.length ? Math.round((done.size / items.length) * 100) : 0;
 
   return (
-    <SectionCard id="checklist" title="First weeks preparation checklist" subtitle="Tick things off as you go. Progress is saved on this device.">
+    <SectionCard id="checklist" title={title} subtitle="Tick things off as you go. Progress is saved on this device.">
       <div className="mb-5">
         <div className="mb-1 flex justify-between text-sm font-medium">
           <span>
@@ -195,9 +238,9 @@ function Checklist({ items, storageKey }: { items: ChecklistItem[]; storageKey: 
   );
 }
 
-function Modules({ guide }: { guide: AvailableGuide }) {
+function Modules({ guide, title }: { guide: AvailableGuide; title: string }) {
   return (
-    <SectionCard id="modules" title="Semester 1 modules" subtitle="What seniors say about the modules mentioned in the welcome pack.">
+    <SectionCard id="modules" title={title} subtitle="What seniors say about these modules.">
       {guide.modules.some((m) => m.needsVerification) && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Check your official timetable: these modules come from the welcome pack, and their semester placement hasn&apos;t been confirmed.

@@ -1,7 +1,23 @@
 import "server-only";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { MOCK_USERS, type MockUserRecord } from "@/data/mock-users";
-import type { YearOfStudy } from "@/data/types";
+import { FAQS } from "@/data/faqs";
+import { YEAR1_CONTENT } from "@/data/year1";
+import { type Faq, type YearContent, type YearGuide, type YearOfStudy } from "@/data/types";
+import {
+  MAX_HEADING_LENGTH,
+  MAX_NOTE_LENGTH,
+  computeDiff,
+  fromFields,
+  itemLabel,
+  listSections,
+  normaliseFields,
+  toFields,
+  type FieldChange,
+  type Fields,
+  type SectionKind,
+  type SectionView,
+} from "./content-schema";
 
 // MOCK database. Data lives in server memory, so it resets when the server
 // restarts, and on Vercel each serverless instance has its own copy. Replace
@@ -14,7 +30,7 @@ export type CommunityQuestion = {
   year: YearOfStudy;
   text: string;
   createdAt: string;
-  askerId: string; // private: never sent to non-moderators
+  askerId: string; // private: never sent to non-reviewers
 };
 
 export type CommunityAnswer = {
@@ -22,12 +38,14 @@ export type CommunityAnswer = {
   questionId: string;
   text: string;
   createdAt: string;
-  answererId: string; // private: never sent to non-moderators
+  answererId: string; // private: never sent to non-reviewers
 };
+
+export type AuditAction = "question.create" | "answer.create" | "contribution.submit" | "contribution.approve" | "contribution.reject";
 
 export type AuditEntry = {
   id: string;
-  action: "question.create" | "answer.create";
+  action: AuditAction;
   userId: string;
   userEmail: string;
   targetId: string;
@@ -35,17 +53,81 @@ export type AuditEntry = {
   createdAt: string;
 };
 
+export type ContributionStatus = "pending" | "approved" | "rejected";
+
+export type Contribution = {
+  id: string;
+  action: "add" | "edit";
+  year: YearOfStudy;
+  /** Null when the contributor asked for a new section. */
+  sectionId: string | null;
+  sectionHeading: string;
+  sectionKind: SectionKind;
+  newSection: boolean;
+  itemId: string | null;
+  /** The item as it was when the change was submitted (edits only). */
+  before: Fields | null;
+  proposed: Fields;
+  note: string;
+  submitterId: string; // private: reviewers only
+  status: ContributionStatus;
+  reviewerId: string | null; // private: reviewers only
+  reviewNote: string;
+  createdAt: string;
+  reviewedAt: string | null;
+};
+
+/** A published change, shown to everyone without any identities. */
+export type GuideUpdate = {
+  id: string;
+  action: "added" | "edited";
+  year: YearOfStudy;
+  sectionHeading: string;
+  newSection: boolean;
+  itemLabel: string;
+  changes: FieldChange[];
+  publishedAt: string;
+};
+
 type Store = {
+  faqs: Faq[];
+  years: Record<YearOfStudy, YearContent>;
   questions: CommunityQuestion[];
   answers: CommunityAnswer[];
+  contributions: Contribution[];
+  updates: GuideUpdate[];
+  /** When each user last opened Updates. */
+  updatesSeenAt: Record<string, string>;
   audit: AuditEntry[];
 };
 
+const emptyYear = (): YearContent => ({ checklist: [], tips: [], modules: [], resources: [], customSections: [] });
+
 function seed(): Store {
-  const store: Store = { questions: [], answers: [], audit: [] };
+  const store: Store = {
+    faqs: structuredClone(FAQS),
+    years: { 1: structuredClone(YEAR1_CONTENT), 2: emptyYear(), 3: emptyYear(), 4: emptyYear() },
+    questions: [],
+    answers: [],
+    contributions: [],
+    updates: [],
+    updatesSeenAt: {},
+    audit: [],
+  };
   const q1 = addQuestionTo(store, "u-1002", 1, "Is it worth joining a hall CCA in Year 1, or should I focus on settling in first?", "2026-07-24T09:15:00.000Z");
   addAnswerTo(store, "u-3001", q1.id, "Join one you're genuinely interested in. It's a good way to make friends outside TAISP, just don't overcommit before you know your quiz load.", "2026-07-24T12:40:00.000Z");
   addQuestionTo(store, "u-2001", 2, "Any tips for picking a final year project supervisor early?", "2026-07-25T03:05:00.000Z");
+
+  // One pending suggestion so the review queue isn't empty in the demo.
+  submitTo(store, "u-1002", {
+    action: "edit",
+    year: 1,
+    sectionId: "checklist",
+    itemId: "orientation-bag",
+    fields: { ...toFields("checklist", YEAR1_CONTENT.checklist.find((c) => c.id === "orientation-bag")!), detail: "Water bottle, medication, phone and a power bank." },
+    note: "Our phones died by day 2 of TTOP.",
+    createdAt: "2026-07-23T14:00:00.000Z",
+  });
   return store;
 }
 
@@ -64,17 +146,21 @@ function emailFor(userId: string) {
   return MOCK_USERS.find((u) => u.id === userId)?.email ?? "unknown";
 }
 
+function audit(store: Store, action: AuditAction, userId: string, targetId: string, text: string, createdAt = new Date().toISOString()) {
+  store.audit.unshift({ id: randomUUID(), action, userId, userEmail: emailFor(userId), targetId, excerpt: excerpt(text), createdAt });
+}
+
 function addQuestionTo(store: Store, userId: string, year: YearOfStudy, text: string, createdAt = new Date().toISOString()) {
   const q: CommunityQuestion = { id: `q-${randomUUID()}`, year, text, createdAt, askerId: userId };
   store.questions.unshift(q);
-  store.audit.unshift({ id: randomUUID(), action: "question.create", userId, userEmail: emailFor(userId), targetId: q.id, excerpt: excerpt(text), createdAt });
+  audit(store, "question.create", userId, q.id, text, createdAt);
   return q;
 }
 
 function addAnswerTo(store: Store, userId: string, questionId: string, text: string, createdAt = new Date().toISOString()) {
   const a: CommunityAnswer = { id: `a-${randomUUID()}`, questionId, text, createdAt, answererId: userId };
   store.answers.push(a);
-  store.audit.unshift({ id: randomUUID(), action: "answer.create", userId, userEmail: emailFor(userId), targetId: a.id, excerpt: excerpt(text), createdAt });
+  audit(store, "answer.create", userId, a.id, text, createdAt);
   return a;
 }
 
@@ -91,6 +177,33 @@ export function verifyCredentials(email: string, password: string): PublicUser |
   const expected = Buffer.from(u?.demoPassword ?? "");
   const ok = u !== undefined && given.length === expected.length && timingSafeEqual(given, expected);
   return ok && u ? toPublicUser(u) : null;
+}
+
+// ---- Guide content ----
+
+function faqsForYear(store: Store, year: YearOfStudy) {
+  return store.faqs.filter((f) => f.years.includes(year));
+}
+
+function sectionsOf(store: Store, year: YearOfStudy): SectionView[] {
+  return listSections(store.years[year], faqsForYear(store, year));
+}
+
+export function getFaqs(): Faq[] {
+  return db.faqs;
+}
+
+export function getGuide(year: YearOfStudy): YearGuide {
+  const content = db.years[year];
+  const faqs = faqsForYear(db, year);
+  // Year 1 always has content; other years appear once a change for them is
+  // approved. (Shared FAQs alone don't count, or every year would show.)
+  const hasContent = year === 1 || db.updates.some((u) => u.year === year);
+  return hasContent ? { year, available: true, faqs, ...structuredClone(content) } : { year, available: false };
+}
+
+export function getSections(year: YearOfStudy): SectionView[] {
+  return sectionsOf(db, year);
 }
 
 // ---- Community ----
@@ -111,7 +224,209 @@ export function createAnswer(userId: string, questionId: string, text: string) {
   return addAnswerTo(db, userId, questionId, text);
 }
 
-// ---- Audit log (moderators only) ----
+// ---- Contributions ----
+
+export type ContributionInput = {
+  action: "add" | "edit";
+  year: YearOfStudy;
+  sectionId?: string | null;
+  newSectionHeading?: string | null;
+  itemId?: string | null;
+  fields: unknown;
+  note?: string;
+  createdAt?: string;
+};
+
+function submitTo(store: Store, userId: string, input: ContributionInput): { contribution: Contribution } | { error: string } {
+  const sections = sectionsOf(store, input.year);
+  const note = (input.note ?? "").trim();
+  if (note.length > MAX_NOTE_LENGTH) return { error: `Keep the note under ${MAX_NOTE_LENGTH} characters.` };
+
+  let sectionId: string | null = null;
+  let heading: string;
+  let kind: SectionKind;
+  let newSection = false;
+  let itemId: string | null = null;
+  let before: Fields | null = null;
+
+  const requestedHeading = (input.newSectionHeading ?? "").trim();
+  if (input.action === "add" && requestedHeading) {
+    if (requestedHeading.length > MAX_HEADING_LENGTH) return { error: `Keep the section heading under ${MAX_HEADING_LENGTH} characters.` };
+    const existing = sections.find((s) => s.heading.toLowerCase() === requestedHeading.toLowerCase());
+    if (existing) return { error: `"${existing.heading}" already exists. Choose it from the section list instead.` };
+    heading = requestedHeading;
+    kind = "custom";
+    newSection = true;
+  } else {
+    const section = sections.find((s) => s.id === input.sectionId);
+    if (!section) return { error: "Choose a section." };
+    sectionId = section.id;
+    heading = section.heading;
+    kind = section.kind;
+    if (input.action === "edit") {
+      const item = section.items.find((i) => i.id === input.itemId);
+      if (!item) return { error: "Choose the item to change." };
+      itemId = item.id;
+      before = item.fields;
+    }
+  }
+
+  // For edits, fields left out keep their current value.
+  const raw = before && input.fields && typeof input.fields === "object" ? { ...before, ...(input.fields as Fields) } : input.fields;
+  const result = normaliseFields(kind, raw);
+  if ("error" in result) return result;
+  if (before && computeDiff(kind, before, result.fields).length === 0) return { error: "You haven't changed anything yet." };
+
+  const contribution: Contribution = {
+    id: `c-${randomUUID()}`,
+    action: input.action,
+    year: input.year,
+    sectionId,
+    sectionHeading: heading,
+    sectionKind: kind,
+    newSection,
+    itemId,
+    before,
+    proposed: result.fields,
+    note,
+    submitterId: userId,
+    status: "pending",
+    reviewerId: null,
+    reviewNote: "",
+    createdAt: input.createdAt ?? new Date().toISOString(),
+    reviewedAt: null,
+  };
+  store.contributions.unshift(contribution);
+  audit(store, "contribution.submit", userId, contribution.id, `${heading}: ${itemLabel(kind, result.fields)}`, contribution.createdAt);
+  return { contribution };
+}
+
+export function submitContribution(userId: string, input: ContributionInput) {
+  return submitTo(db, userId, input);
+}
+
+export function listContributionsBy(userId: string) {
+  return db.contributions.filter((c) => c.submitterId === userId);
+}
+
+export function countPendingContributions() {
+  return db.contributions.filter((c) => c.status === "pending").length;
+}
+
+/** The item's fields right now, or null if it no longer exists. */
+function currentFields(c: Contribution): Fields | null {
+  if (c.action !== "edit" || !c.sectionId) return null;
+  const section = sectionsOf(db, c.year).find((s) => s.id === c.sectionId);
+  return section?.items.find((i) => i.id === c.itemId)?.fields ?? null;
+}
+
+/** Reviewer view: includes who submitted it and the diff against the live content. */
+export function listContributionsForReview() {
+  return db.contributions.map((c) => {
+    const current = currentFields(c);
+    const base = c.action === "edit" ? (c.status === "pending" ? current : c.before) : null;
+    return {
+      ...c,
+      submitter: findUserById(c.submitterId),
+      reviewer: c.reviewerId ? findUserById(c.reviewerId) : null,
+      itemLabel: itemLabel(c.sectionKind, c.proposed),
+      changes: computeDiff(c.sectionKind, base, c.proposed),
+      /** The item was edited by someone else after this was submitted. */
+      stale: c.status === "pending" && c.action === "edit" && current !== null && computeDiff(c.sectionKind, c.before, current).length > 0,
+      /** The item or section was removed, so the change can't be applied. */
+      missing: c.status === "pending" && c.action === "edit" && current === null,
+    };
+  });
+}
+
+function applyContribution(store: Store, c: Contribution): { update: GuideUpdate | null } | { error: string } {
+  const year = store.years[c.year];
+  const kind = c.sectionKind;
+  let before: Fields | null = null;
+  let heading = c.sectionHeading;
+  let newSection = false;
+
+  if (c.action === "add") {
+    const id = `${kind}-${randomUUID().slice(0, 8)}`;
+    if (c.newSection) {
+      // Reuse a section with the same heading if one was approved meanwhile.
+      let section = year.customSections.find((s) => s.heading.toLowerCase() === c.sectionHeading.toLowerCase());
+      if (!section) {
+        section = { id: `sec-${randomUUID().slice(0, 8)}`, heading: c.sectionHeading, items: [] };
+        year.customSections.push(section);
+        newSection = true;
+      }
+      heading = section.heading;
+      section.items.push(fromFields("custom", c.proposed, id, c.year) as never);
+    } else if (kind === "faqs") {
+      store.faqs.push(fromFields(kind, c.proposed, id, c.year) as Faq);
+    } else if (kind === "custom") {
+      const section = year.customSections.find((s) => s.id === c.sectionId);
+      if (!section) return { error: "That section no longer exists." };
+      section.items.push(fromFields(kind, c.proposed, id, c.year) as never);
+    } else {
+      (year[kind] as unknown[]).push(fromFields(kind, c.proposed, id, c.year));
+    }
+  } else {
+    before = currentFields(c);
+    if (!before) return { error: "The item no longer exists, so this change can't be applied." };
+    const list: { id: string }[] =
+      kind === "faqs" ? store.faqs : kind === "custom" ? year.customSections.find((s) => s.id === c.sectionId)!.items : (year[kind] as { id: string }[]);
+    const index = list.findIndex((i) => i.id === c.itemId);
+    list[index] = fromFields(kind, c.proposed, c.itemId!, c.year, list[index] as never);
+  }
+
+  const changes = computeDiff(kind, before, c.proposed);
+  if (changes.length === 0) return { update: null };
+  const update: GuideUpdate = {
+    id: `up-${randomUUID()}`,
+    action: c.action === "add" ? "added" : "edited",
+    year: c.year,
+    sectionHeading: heading,
+    newSection,
+    itemLabel: itemLabel(kind, c.proposed),
+    changes,
+    publishedAt: new Date().toISOString(),
+  };
+  store.updates.unshift(update);
+  return { update };
+}
+
+export function reviewContribution(reviewerId: string, id: string, decision: "approve" | "reject", reviewNote: string) {
+  const c = db.contributions.find((x) => x.id === id);
+  if (!c) return { error: "Contribution not found.", status: 404 } as const;
+  if (c.status !== "pending") return { error: "This contribution has already been reviewed.", status: 409 } as const;
+  if (reviewNote.length > MAX_NOTE_LENGTH) return { error: `Keep the note under ${MAX_NOTE_LENGTH} characters.`, status: 400 } as const;
+
+  if (decision === "approve") {
+    const result = applyContribution(db, c);
+    if ("error" in result) return { error: result.error, status: 409 } as const;
+  }
+  c.status = decision === "approve" ? "approved" : "rejected";
+  c.reviewerId = reviewerId;
+  c.reviewNote = reviewNote;
+  c.reviewedAt = new Date().toISOString();
+  audit(db, decision === "approve" ? "contribution.approve" : "contribution.reject", reviewerId, c.id, `${c.sectionHeading}: ${itemLabel(c.sectionKind, c.proposed)}`);
+  return { contribution: c } as const;
+}
+
+// ---- Updates & notifications ----
+
+export function listUpdates(userId: string) {
+  const seenAt = db.updatesSeenAt[userId] ?? "";
+  return db.updates.map((u) => ({ ...u, unread: u.publishedAt > seenAt }));
+}
+
+export function countUnreadUpdates(userId: string) {
+  const seenAt = db.updatesSeenAt[userId] ?? "";
+  return db.updates.filter((u) => u.publishedAt > seenAt).length;
+}
+
+export function markUpdatesSeen(userId: string) {
+  db.updatesSeenAt[userId] = new Date().toISOString();
+}
+
+// ---- Audit log (reviewers only) ----
 
 export function listAudit() {
   return [...db.audit];

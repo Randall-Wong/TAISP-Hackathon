@@ -11,7 +11,8 @@ export type ChecklistItem = {
   id: string;
   title: string;
   detail: string;
-  category: "Before school" | "Orientation" | "Apps & accounts" | "Tools" | "Getting around";
+  /** Group heading inside the checklist, e.g. "Before school". */
+  category: string;
   link?: Link;
 };
 
@@ -34,6 +35,7 @@ export type SeniorTip = {
 };
 
 export type ModuleInfo = {
+  id: string;
   code: string;
   name: string;
   summary: string;
@@ -50,14 +52,29 @@ export type Resource = {
   link?: Link;
 };
 
+/** An item in a section created through Contribute. */
+export type CustomItem = {
+  id: string;
+  title: string;
+  body: string;
+  link?: Link;
+};
+
+export type CustomSection = {
+  id: string;
+  heading: string;
+  items: CustomItem[];
+};
+
+/** Per-year content (FAQs are stored globally and filtered by year). */
+export type YearContent = {
+  checklist: ChecklistItem[];
+  tips: SeniorTip[];
+  modules: ModuleInfo[];
+  resources: Resource[];
+  customSections: CustomSection[];
+};
+
 export type YearGuide =
   | { year: YearOfStudy; available: false }
-  | {
-      year: YearOfStudy;
-      available: true;
-      checklist: ChecklistItem[];
-      faqs: Faq[];
-      tips: SeniorTip[];
-      modules: ModuleInfo[];
-      resources: Resource[];
-    };
+  | ({ year: YearOfStudy; available: true; faqs: Faq[] } & YearContent);
