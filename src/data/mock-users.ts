@@ -23,6 +23,7 @@ export const MOCK_USERS: MockUserRecord[] = [
   { id: "u-1001", name: "Alex Tan", email: "alex.tan@e.ntu.edu.sg", year: 1, role: "scholar", demoPassword: DEMO_PASSWORD },
   { id: "u-1002", name: "Jordan Lim", email: "jordan.lim@e.ntu.edu.sg", year: 1, role: "scholar", demoPassword: DEMO_PASSWORD },
   { id: "u-2001", name: "Sam Wee", email: "sam.wee@e.ntu.edu.sg", year: 2, role: "scholar", demoPassword: DEMO_PASSWORD },
+  { id: "u-2002", name: "Sam Lee", email: "sam.lee@e.ntu.edu.sg", year: 2, role: "scholar", demoPassword: DEMO_PASSWORD },
   { id: "u-3001", name: "Priya Raman", email: "priya.raman@e.ntu.edu.sg", year: 3, role: "scholar", demoPassword: DEMO_PASSWORD },
   { id: "u-9001", name: "TAISP Committee", email: "taisp.committee@e.ntu.edu.sg", year: 4, role: "moderator", demoPassword: DEMO_PASSWORD },
   { id: "u-9101", name: "TAISP Office", email: "taisp.office@ntu.edu.sg", year: null, role: "office", demoPassword: DEMO_PASSWORD },

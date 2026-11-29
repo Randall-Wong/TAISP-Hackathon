@@ -7,7 +7,7 @@ import { api } from "@/lib/api-client";
 import type { SessionView } from "@/lib/roles";
 
 const DEMO_ACCOUNTS: Record<SessionView, string[]> = {
-  scholar: ["alex.tan@e.ntu.edu.sg (Year 1)", "priya.raman@e.ntu.edu.sg (Year 3)", "taisp.committee@e.ntu.edu.sg (Year 4, also a moderator)"],
+  scholar: ["alex.tan@e.ntu.edu.sg (Year 1)", "sam.lee@e.ntu.edu.sg (Year 2)", "priya.raman@e.ntu.edu.sg (Year 3)", "taisp.committee@e.ntu.edu.sg (Year 4, also a moderator)"],
   moderator: ["taisp.committee@e.ntu.edu.sg (Moderator)", "taisp.office@ntu.edu.sg (TAISP Office)"],
 };
 

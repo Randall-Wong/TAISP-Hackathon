@@ -29,6 +29,7 @@ moderators and the TAISP Office sign in at `/login/moderator`.
 | alex.tan@e.ntu.edu.sg | 1 | Scholar | Scholar |
 | jordan.lim@e.ntu.edu.sg | 1 | Scholar | Scholar |
 | sam.wee@e.ntu.edu.sg | 2 | Scholar | Scholar |
+| sam.lee@e.ntu.edu.sg | 2 | Scholar | Scholar |
 | priya.raman@e.ntu.edu.sg | 3 | Scholar | Scholar |
 | taisp.committee@e.ntu.edu.sg | 4 | Moderator | Both (same password) |
 | taisp.office@ntu.edu.sg | – | TAISP Office | Moderator only |
