@@ -43,6 +43,7 @@ export async function POST(request: NextRequest) {
     newSectionHeading: typeof body?.newSectionHeading === "string" ? body.newSectionHeading : null,
     itemId: typeof body?.itemId === "string" ? body.itemId : null,
     fields: body?.fields,
+    baseline: body?.baseline,
     note: typeof body?.note === "string" ? body.note : "",
   });
   if ("error" in result) return badRequest(result.error);

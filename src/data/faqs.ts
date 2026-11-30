@@ -45,9 +45,9 @@ export const FAQS: Faq[] = [
     id: "faq-ide",
     question: "Which IDE do I need for my modules?",
     answer:
-      "SC1303 uses PyCharm. SC2002/SC2302 use Eclipse by default, but seniors recommend IntelliJ because its Code With Me ('code together') feature helps with live group project components. JetBrains IDEs are free with a student licence.",
+      "SC1303 uses VS Code and Python. The first seminar covers installation, and you can set up both beforehand. SC2002/SC2302 use Eclipse by default, but seniors recommend IntelliJ because its Code With Me ('code together') feature helps with live group project components. JetBrains IDEs are free with a student licence.",
     years: [1, 2],
-    keywords: ["ide", "pycharm", "intellij", "eclipse", "editor", "jetbrains", "code together", "code with me", "sc1303", "sc2002", "sc2302", "software", "install"],
+    keywords: ["ide", "vs code", "vscode", "python", "intellij", "eclipse", "editor", "jetbrains", "code together", "code with me", "sc1303", "sc2002", "sc2302", "software", "install"],
   },
   {
     id: "faq-free-tools",
