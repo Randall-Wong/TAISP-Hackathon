@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* TAISP brand colours, taken from the Welcome Information Pack. */
+:root {
+  --background: #f4f6fb;
+  --foreground: #14213d;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-taisp-blue: #0253a4;
+  --color-taisp-blue-dark: #013b75;
+  --color-taisp-gold: #d4af37;
+  --color-taisp-gold-soft: #f6ecc9;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
