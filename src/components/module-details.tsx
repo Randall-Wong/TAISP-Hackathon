@@ -6,14 +6,17 @@ import type { ModuleInfo, YearGuide, YearOfStudy } from "@/data/types";
 import type { ModuleDetails as StudyPlanDetails, StudySemester } from "@/data/module-plans";
 import { api } from "@/lib/api-client";
 
-export function ModuleDetails({ id, year, semester, details }: { id: string; year: YearOfStudy; semester: StudySemester; details?: StudyPlanDetails }) {
+export function ModuleDetails({ id, year, semester, details: initialDetails }: { id: string; year: YearOfStudy; semester: StudySemester; details?: StudyPlanDetails }) {
+  const [details, setDetails] = useState(initialDetails);
   const [moduleInfo, setModuleInfo] = useState<ModuleInfo | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const showWeights = details?.assessment?.components.some(({ weight }) => weight !== undefined);
 
   useEffect(() => {
     let active = true;
-    api<{ guide: YearGuide }>(`/api/guide/${year}`)
-      .then(({ guide }) => {
+    api<{ guide: YearGuide; details?: StudyPlanDetails }>(`/api/guide/${year}?${new URLSearchParams({ semester, module: id })}`)
+      .then(({ guide, details }) => {
+        if (active) setDetails(details);
         if (active) setModuleInfo(guide.available ? guide.modules.find((module) => module.id === id) ?? null : null);
       })
       .catch((error: Error) => {
@@ -22,7 +25,7 @@ export function ModuleDetails({ id, year, semester, details }: { id: string; yea
     return () => {
       active = false;
     };
-  }, [id, year]);
+  }, [id, year, semester]);
 
   return (
     <div className="space-y-4">
@@ -49,6 +52,7 @@ export function ModuleDetails({ id, year, semester, details }: { id: string; yea
               <p className="mt-1 text-sm text-slate-600">Listed in the TAISP study plans as {details.curriculumTitle}.</p>
             )}
             {moduleInfo.summary && <p className="mt-2 text-slate-700">{moduleInfo.summary}</p>}
+            <Link className="mt-2 inline-block text-sm font-semibold text-taisp-blue underline" href={`/contribute?${new URLSearchParams({ semester, module: id })}`}>Suggest an edit</Link>
           </header>
           {details && (
             <section>
@@ -103,7 +107,7 @@ export function ModuleDetails({ id, year, semester, details }: { id: string; yea
                     <thead className="border-b border-slate-200 text-slate-700">
                       <tr>
                         <th scope="col" className="pb-2 text-left">Component</th>
-                        <th scope="col" className="pb-2 pl-4 text-right">Weight</th>
+                        {showWeights && <th scope="col" className="pb-2 pl-4 text-right">Weight</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -113,7 +117,7 @@ export function ModuleDetails({ id, year, semester, details }: { id: string; yea
                             {name}
                             {detail && <span className="mt-0.5 block font-normal text-slate-600">{detail}</span>}
                           </th>
-                          <td className="py-2 pl-4 text-right align-top tabular-nums">{weight}%</td>
+                          {showWeights && <td className="py-2 pl-4 text-right align-top tabular-nums">{weight === undefined ? "—" : `${weight}%`}</td>}
                         </tr>
                       ))}
                     </tbody>

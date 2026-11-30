@@ -5,6 +5,13 @@ import type { ChecklistItem, Link, ModuleInfo, Resource, SeniorTip, YearContent 
 
 const checklist: ChecklistItem[] = [
   {
+    id: "stars-timetable",
+    title: "Check your timetable on STARS",
+    detail: "Check your NTU email to find out when your timetable will be available on STARS.",
+    category: "Before school",
+    link: { label: "Open STARS", href: "https://wish.wis.ntu.edu.sg/pls/webexe/ldap_login.login?w_url=https://wish.wis.ntu.edu.sg/pls/webexe/aus_stars_planner.main" },
+  },
+  {
     id: "math-refresher",
     title: "Sign up for the NTU Refresher Course in Mathematics",
     detail: "Look out for NTU's email offering the math preparatory course. Especially useful for NSFs.",
@@ -69,10 +76,16 @@ const checklist: ChecklistItem[] = [
   },
   {
     id: "jetbrains",
-    title: "Get a JetBrains student licence and install PyCharm",
-    detail: "PyCharm is used in SC1303. IntelliJ is recommended for SC2002/SC2302 group work.",
+    title: "Get a JetBrains student licence for IntelliJ",
+    detail: "Seniors recommend IntelliJ for SC2002/SC2302 group work.",
     category: "Tools",
     link: { label: "JetBrains for students", href: "https://www.jetbrains.com/community/education/#students" },
+  },
+  {
+    id: "sc1303-setup",
+    title: "Set up VS Code and Python for SC1303",
+    detail: "The first seminar guides you through installing both. You can also install them beforehand.",
+    category: "Tools",
   },
   {
     id: "git-basics",
@@ -137,8 +150,8 @@ const semester1Modules: ModuleInfo[] = [
     code: "SC1303",
     name: "Programming with Data Structures and Algorithms",
     summary: "Apply computational thinking to programming and choose data structures and algorithms that make software more efficient. The module also introduces intellectual property and licensing for digital work.",
-    tools: ["PyCharm"],
-    prep: ["Work through Harvard CS50x", "Install PyCharm with a JetBrains student licence", "Get comfortable with git"],
+    tools: ["VS Code", "Python"],
+    prep: ["Work through Harvard CS50x", "The first seminar walks you through installing VS Code and Python. You can install both beforehand if you prefer. The AY25/26 cohort used PyCharm.", "Get comfortable with git"],
     needsVerification: false,
   },
   {
@@ -312,7 +325,7 @@ export type Year1ModuleDetails = {
   curriculumNote?: string;
   seniorComments?: readonly string[];
   assessment?: {
-    components: readonly { name: string; weight: number; detail?: string }[];
+    components: readonly { name: string; weight?: number; detail?: string }[];
     note?: string;
   };
   revisionFolder?: string;
@@ -341,6 +354,16 @@ const semester1ModuleDetails: Partial<Record<string, Year1ModuleDetails>> = {
     majors: TAISP_MAJORS,
     academicUnits: 4,
     courseType: "T-Core",
+    assessment: {
+      components: [
+        { name: "Part 1 multiple-choice theory quiz", detail: "Week 4" },
+        { name: "Part 1 programming assignment" },
+        { name: "Part 2 open-ended theory quiz", detail: "Week 8" },
+        { name: "Part 3 open-ended theory quiz", detail: "Week 12" },
+        { name: "Final programming quiz", detail: "Week 13 on HackerEarth" },
+        { name: "Class participation", detail: "Attendance counts towards the course grade." },
+      ],
+    },
     seniorComments: [
       "This module combines two foundational computing modules: SC1001 Introduction to Computational Thinking & Programming and SC1007 Data Structures & Algorithms.",
     ],

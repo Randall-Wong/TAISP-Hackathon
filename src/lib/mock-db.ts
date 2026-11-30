@@ -1,4 +1,6 @@
 import "server-only";
+import { MODULE_PLANS, findModuleDetails } from "@/data/module-plans";
+import { MODULE_PARTS, displayedDetails, moduleFields, moduleSectionId, validateModuleFields } from "./module-sections";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { MOCK_USERS, type MockUserRecord } from "@/data/mock-users";
 import { FAQS } from "@/data/faqs";
@@ -114,6 +116,7 @@ export type ModeratorInvite = {
 };
 
 type Store = {
+  moduleEdits?: Record<string, Fields>;
   faqs: Faq[];
   years: Record<YearOfStudy, YearContent>;
   year1ModuleSeed?: YearContent["modules"];
@@ -178,14 +181,29 @@ const db: Store = (globalForDb.__taispMockDb ??= seed());
 db.roleGrants ??= {};
 db.invites ??= [];
 
+// Refresh built-in checklist and FAQ entries when the dev server keeps an
+// older store, preserving published edits and entries added by scholars.
+function refreshGuideEntries<T extends { id: string }>(items: T[], defaults: T[], kind: "checklist" | "faqs") {
+  for (const entry of defaults) {
+    const index = items.findIndex(({ id }) => id === entry.id);
+    if (index < 0) items.push(structuredClone(entry));
+    else if (!db.contributions.some((c) => c.sectionKind === kind && c.status === "approved" && c.itemId === entry.id)) {
+      items[index] = structuredClone(entry);
+    }
+  }
+}
+
+refreshGuideEntries(db.years[1].checklist, YEAR1_CONTENT.checklist, "checklist");
+refreshGuideEntries(db.faqs, FAQS, "faqs");
+
 // Hot reload retains the store. Refresh the curriculum while keeping approved
 // edits to retained modules and modules added through Contribute.
 if (JSON.stringify(db.year1ModuleSeed) !== JSON.stringify(YEAR1_CONTENT.modules)) {
   const previousSeedIds = new Set(db.year1ModuleSeed?.map((module) => module.id) ?? ["sc1303", "sc1006"]);
   const currentModules = new Map(db.years[1].modules.map((module) => [module.id, module]));
   const editedModuleIds = new Set(db.contributions
-    .filter((entry) => entry.year === 1 && entry.sectionKind === "modules" && entry.action === "edit" && entry.status === "approved")
-    .map((entry) => entry.itemId));
+    .filter((entry) => entry.year === 1 && (entry.sectionKind === "modules" || (entry.sectionKind === "modulePage" && ["overview", "tools", "preparation"].includes(entry.itemId ?? ""))) && entry.action === "edit" && entry.status === "approved")
+    .map((entry) => entry.sectionKind === "modulePage" ? entry.sectionId?.split(":")[2] : entry.itemId));
 
   const seedModules = YEAR1_CONTENT.modules.map((module) =>
     (editedModuleIds.has(module.id) ? currentModules.get(module.id) : undefined) ?? structuredClone(module)
@@ -242,13 +260,52 @@ export function verifyCredentials(email: string, password: string): PublicUser |
 }
 
 // ---- Guide content ----
+const practiceUrl = "https://kurumiwalnut.github.io/sc1303-practice/#/";
+const practiceSection = moduleSectionId("y1s1", "sc1303");
+if (!db.contributions.some((c) => c.sectionId === practiceSection && c.itemId === "resources" && c.proposed.links?.includes(practiceUrl))) {
+  const resources = sectionsOf(db, 1).find((s) => s.id === practiceSection)?.items.find((i) => i.id === "resources");
+  if (resources) {
+    submitTo(db, "u-1002", {
+      action: "edit", year: 1, sectionId: practiceSection, itemId: "resources",
+      fields: { links: [resources.fields.links, `SC1303 final exam practice\t${practiceUrl}`].filter(Boolean).join("\n") },
+      note: "Add a practice site for the SC1303 final exam.",
+    });
+  }
+}
+
+export function getModuleDetails(year: YearOfStudy, semester: string, id: string) {
+  const found = findModuleDetails(semester, id);
+  const moduleInfo = db.years[year].modules.find((m) => m.id === id);
+  if (!moduleInfo || !found || found.plan.year !== year) return undefined;
+  const edits = db.moduleEdits?.[moduleSectionId(semester, id)];
+  return edits ? displayedDetails(found.details, { ...moduleFields(moduleInfo, found.details), ...edits }) : found.details;
+}
+
 
 function faqsForYear(store: Store, year: YearOfStudy) {
   return store.faqs.filter((f) => f.years.includes(year));
 }
 
 function sectionsOf(store: Store, year: YearOfStudy): SectionView[] {
-  return listSections(store.years[year], faqsForYear(store, year));
+  const content = store.years[year];
+  const sections = listSections(content, faqsForYear(store, year));
+  const plan = MODULE_PLANS[year];
+  for (const semester of plan?.semesters ?? []) {
+    for (const [id, details] of Object.entries(plan!.details[semester])) {
+      const moduleInfo = content.modules.find((m) => m.id === id);
+      if (!moduleInfo || !details) continue;
+      const key = moduleSectionId(semester, id);
+      const values = { ...moduleFields(moduleInfo, details), ...store.moduleEdits?.[key] };
+      sections.push({
+        id: key, heading: `${moduleInfo.code} (${semester.toUpperCase()})`, kind: "modulePage",
+        items: MODULE_PARTS.map((part) => ({
+          id: part.id, label: part.label,
+          fields: Object.fromEntries(part.fields.map((field) => [field, values[field]])),
+        })),
+      });
+    }
+  }
+  return sections;
 }
 
 export function getFaqs(): Faq[] {
@@ -295,6 +352,7 @@ export type ContributionInput = {
   newSectionHeading?: string | null;
   itemId?: string | null;
   fields: unknown;
+  baseline?: unknown;
   note?: string;
   createdAt?: string;
 };
@@ -322,6 +380,7 @@ function submitTo(store: Store, userId: string, input: ContributionInput): { con
   } else {
     const section = sections.find((s) => s.id === input.sectionId);
     if (!section) return { error: "Choose a section." };
+    if (section.kind === "modulePage" && input.action !== "edit") return { error: "Choose a module section to edit." };
     sectionId = section.id;
     heading = section.heading;
     kind = section.kind;
@@ -337,6 +396,15 @@ function submitTo(store: Store, userId: string, input: ContributionInput): { con
   const raw = before && input.fields && typeof input.fields === "object" ? { ...before, ...(input.fields as Fields) } : input.fields;
   const result = normaliseFields(kind, raw);
   if ("error" in result) return result;
+  if (kind === "modulePage" && before) {
+    const part = MODULE_PARTS.find((p) => p.id === itemId)!;
+    result.fields = Object.fromEntries(part.fields.map((key) => [key, result.fields[key]]));
+    result.fields.title = part.label;
+    if (input.baseline !== undefined && (!input.baseline || typeof input.baseline !== "object" ||
+      part.fields.some((key) => Reflect.get(input.baseline as object, key) !== before[key]))) return { error: "This section has changed. Reload the form to see its latest version." };
+    const error = validateModuleFields(part.id, result.fields);
+    if (error) return { error };
+  }
   if (before && computeDiff(kind, before, result.fields).length === 0) return { error: "You haven't changed anything yet." };
 
   const contribution: Contribution = {
@@ -411,7 +479,20 @@ function applyContribution(store: Store, c: Contribution): { update: GuideUpdate
   let heading = c.sectionHeading;
   let newSection = false;
 
-  if (c.action === "add") {
+  if (kind === "modulePage") {
+    before = currentFields(c);
+    if (!before || !c.sectionId) return { error: "This module section is no longer available." };
+    if (computeDiff(kind, c.before, before).length) return { error: "This section has changed. Request a fresh suggestion against the current version." };
+    const changes = computeDiff(kind, before, c.proposed);
+    const moduleInfo = year.modules.find((m) => m.id === c.sectionId!.split(":")[2])!;
+    const edits = (store.moduleEdits ??= {});
+    const overrides = (edits[c.sectionId] ??= {});
+    for (const { field, after } of changes) {
+      if (field === "summary") moduleInfo.summary = after;
+      else if (field === "tools" || field === "prep") moduleInfo[field] = after ? after.split("\n") : [];
+      else overrides[field] = after;
+    }
+  } else if (c.action === "add") {
     const id = `${kind}-${randomUUID().slice(0, 8)}`;
     if (c.newSection) {
       // Reuse a section with the same heading if one was approved meanwhile.

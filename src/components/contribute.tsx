@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { MODULE_PARTS, moduleSectionId, rows } from "@/lib/module-sections";
 import { useCurrentUser } from "./app-shell";
 import { DiffView } from "./diff-view";
 import { api } from "@/lib/api-client";
@@ -45,10 +47,15 @@ function emptyFields(kind: SectionKind): Fields {
 
 export function Contribute() {
   const user = useCurrentUser();
-  const [mode, setMode] = useState<Mode>("add");
-  const [year, setYear] = useState<YearOfStudy>(user.year ?? 1);
+  const params = useSearchParams();
+  const semester = params.get("semester") ?? "";
+  const moduleId = params.get("module") ?? "";
+  const linkedYear = Number(semester[1]) as YearOfStudy;
+  const linked = Boolean(moduleId && YEARS.includes(linkedYear));
+  const [mode, setMode] = useState<Mode>(linked ? "edit" : "add");
+  const [year, setYear] = useState<YearOfStudy>(linked ? linkedYear : user.year ?? 1);
   const [sectionsByYear, setSectionsByYear] = useState<Partial<Record<YearOfStudy, SectionView[]>>>({});
-  const [sectionId, setSectionId] = useState("");
+  const [sectionId, setSectionId] = useState(linked ? moduleSectionId(semester, moduleId) : "");
   const [newHeading, setNewHeading] = useState("");
   const [itemId, setItemId] = useState("");
   const [fields, setFields] = useState<Fields>({});
@@ -124,6 +131,7 @@ export function Contribute() {
           newSectionHeading: sectionId === NEW_SECTION ? newHeading : null,
           itemId: mode === "edit" ? itemId : null,
           fields,
+          baseline: kind === "modulePage" ? item?.fields : undefined,
           note,
         },
       });
@@ -137,7 +145,14 @@ export function Contribute() {
     }
   }
 
-  const sectionChoices = mode === "edit" ? sections?.filter((s) => s.items.length > 0) : sections;
+  const modulePages = sections?.filter((s) => s.kind === "modulePage") ?? [];
+  const selectingModule = mode === "edit" && (sectionId === "modules" || section?.kind === "modulePage");
+  const sectionChoices = sections?.filter((s) => s.kind !== "modulePage" && (mode !== "edit" || s.items.length > 0));
+  const plannedIds = new Set(modulePages.map((s) => s.id.split(":")[2]));
+  const unplanned = sections?.find((s) => s.id === "modules")?.items.filter((i) => !plannedIds.has(i.id)) ?? [];
+  const visibleFields = kind ? FIELD_SCHEMAS[kind].filter((def) =>
+    kind !== "modulePage" || MODULE_PARTS.find((part) => part.id === itemId)?.fields.includes(def.name)
+  ) : [];
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -196,7 +211,7 @@ export function Contribute() {
             <label htmlFor="c-section" className="mb-1 block text-sm font-semibold">
               Section
             </label>
-            <select id="c-section" value={sectionId} onChange={(e) => chooseSection(e.target.value)} className={inputClass} disabled={!sections}>
+            <select id="c-section" value={selectingModule ? "modules" : sectionId} onChange={(e) => chooseSection(e.target.value)} className={inputClass} disabled={!sections}>
               <option value="">{sections ? "Choose a section…" : "Loading…"}</option>
               {sectionChoices?.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -228,10 +243,28 @@ export function Contribute() {
           </div>
         )}
 
-        {mode === "edit" && section && (
+        {selectingModule && (
+          <div>
+            <label htmlFor="c-module" className="mb-1 block text-sm font-semibold">Module and semester</label>
+            <select id="c-module" className={inputClass} value={section?.kind === "modulePage" ? sectionId : itemId} onChange={(e) => {
+              if (e.target.value.startsWith("module:")) chooseSection(e.target.value);
+              else {
+                setSectionId("modules");
+                setItemId(e.target.value);
+                setFields(unplanned.find((i) => i.id === e.target.value)?.fields ?? {});
+              }
+            }}>
+              <option value="">Choose a module…</option>
+              {modulePages.map((s) => <option key={s.id} value={s.id}>{s.heading}</option>)}
+              {unplanned.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+            </select>
+          </div>
+        )}
+
+        {mode === "edit" && section && (!selectingModule || section.kind === "modulePage") && (
           <div>
             <label htmlFor="c-item" className="mb-1 block text-sm font-semibold">
-              Item to change
+              {kind === "modulePage" ? "Which part of the module page?" : "Item to change"}
             </label>
             <select id="c-item" value={itemId} onChange={(e) => chooseItem(e.target.value)} className={inputClass}>
               <option value="">Choose an item…</option>
@@ -248,10 +281,39 @@ export function Contribute() {
         {formReady && kind && (
           <fieldset className="space-y-4 border-t border-slate-200 pt-4">
             <legend className="sr-only">Details</legend>
-            {FIELD_SCHEMAS[kind].map((def) => {
+            {visibleFields.map((def) => {
               const id = `c-f-${def.name}`;
               const value = fields[def.name] ?? "";
               const set = (v: string) => setFields((f) => ({ ...f, [def.name]: v }));
+              if (kind === "modulePage" && (def.name === "components" || def.name === "links")) {
+                const headings = def.name === "links" ? ["Link text", "URL"] : ["Component", "Weight (%)", "Details"];
+                const entries = rows(value);
+                const save = (next: string[][]) => set(next.map((row) => row.join("\t")).join("\n"));
+                return (
+                  <fieldset key={def.name} className="space-y-2">
+                    <legend className="font-semibold">{def.label}</legend>
+                    {entries.map((row, index) => (
+                      <div key={index} className="grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+                        {headings.map((label, column) => (
+                          <label key={label} className="text-sm">{label}
+                            <input className={inputClass} value={row[column] ?? ""} required={column === 0 || def.name === "links"}
+                              type={label === "URL" ? "url" : label === "Weight (%)" ? "number" : "text"} min={0} max={100} step="any"
+                              onChange={(e) => {
+                                const updated = [...row];
+                                updated[column] = e.target.value.replaceAll("\t", " ");
+                                save(entries.map((entry, i) => i === index ? updated : entry));
+                              }} />
+                          </label>
+                        ))}
+                        <button type="button" className="text-left text-sm underline" onClick={() => save(entries.filter((_, i) => i !== index))}>Remove row {index + 1}</button>
+                      </div>
+                    ))}
+                    <button type="button" className="text-sm font-semibold text-taisp-blue underline" onClick={() => save([...entries, headings.map(() => "")])}>
+                      {def.name === "links" ? "Add resource link" : "Add assessment component"}
+                    </button>
+                  </fieldset>
+                );
+              }
               return (
                 <div key={def.name}>
                   <label htmlFor={id} className="mb-1 block text-sm font-semibold">

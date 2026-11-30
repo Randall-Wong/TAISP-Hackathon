@@ -13,10 +13,10 @@ import type {
   YearOfStudy,
 } from "../data/types";
 
-export type SectionKind = "checklist" | "faqs" | "tips" | "modules" | "resources" | "custom";
+export type SectionKind = "checklist" | "faqs" | "tips" | "modules" | "resources" | "custom" | "modulePage";
 
 /** Built-in sections every year has. Custom sections get ids starting "sec-". */
-export const BUILTIN_SECTIONS: { id: Exclude<SectionKind, "custom">; heading: string }[] = [
+export const BUILTIN_SECTIONS: { id: Exclude<SectionKind, "custom" | "modulePage">; heading: string }[] = [
   { id: "checklist", heading: "Preparation checklist" },
   { id: "modules", heading: "Modules" },
   { id: "tips", heading: "Senior tips" },
@@ -46,6 +46,16 @@ const linkFields: FieldDef[] = [
 ];
 
 export const FIELD_SCHEMAS: Record<SectionKind, FieldDef[]> = {
+  modulePage: [
+    { name: "summary", label: "Overview", type: "textarea", max: 2000 },
+    { name: "tools", label: "Tools", type: "list", max: 1000 },
+    { name: "prep", label: "Preparation", type: "list", max: 3000 },
+    { name: "components", label: "Assessment components", type: "list", max: 8000 },
+    { name: "assessmentNote", label: "Assessment note", type: "textarea", max: 1500 },
+    { name: "comments", label: "Seniors' comments", type: "list", max: 4000 },
+    { name: "links", label: "Resource links", type: "list", max: 8000 },
+    { name: "revisionFolder", label: "Revision folder URL", type: "url", max: 1500 },
+  ],
   checklist: [
     { name: "title", label: "Task", type: "text", required: true, max: 120 },
     { name: "detail", label: "Details", type: "textarea", required: true, max: 600 },
@@ -141,6 +151,7 @@ function fieldsToLink(f: Fields): Link | undefined {
 
 export function toFields(kind: SectionKind, item: AnyItem): Fields {
   switch (kind) {
+    case "modulePage": throw new Error("Module sections use their own field mapping.");
     case "checklist": {
       const i = item as ChecklistItem;
       return { title: i.title, detail: i.detail, category: i.category, ...linkToFields(i.link) };
@@ -171,6 +182,7 @@ export function toFields(kind: SectionKind, item: AnyItem): Fields {
 /** Builds the stored item from validated fields, keeping fields that aren't editable. */
 export function fromFields(kind: SectionKind, f: Fields, id: string, year: YearOfStudy, existing?: AnyItem): AnyItem {
   switch (kind) {
+    case "modulePage": throw new Error("Module sections use their own field mapping.");
     case "checklist":
       return { id, title: f.title, detail: f.detail, category: f.category, link: fieldsToLink(f) } satisfies ChecklistItem;
     case "faqs":
@@ -203,6 +215,7 @@ export function fromFields(kind: SectionKind, f: Fields, id: string, year: YearO
 
 /** Short name for an item, used in lists and update notices. */
 export function itemLabel(kind: SectionKind, f: Fields): string {
+  if (kind === "modulePage") return f.title;
   if (kind === "faqs") return f.question;
   if (kind === "modules") return `${f.code} ${f.name}`;
   return f.title;
@@ -219,7 +232,7 @@ export type SectionView = {
 
 /** Every section of a year (built-in, then custom) with its items as form fields. */
 export function listSections(content: YearContent, faqs: Faq[]): SectionView[] {
-  const builtinItems: Record<Exclude<SectionKind, "custom">, AnyItem[]> = {
+  const builtinItems: Record<Exclude<SectionKind, "custom" | "modulePage">, AnyItem[]> = {
     checklist: content.checklist,
     modules: content.modules,
     tips: content.tips,
